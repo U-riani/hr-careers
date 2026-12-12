@@ -1,6 +1,7 @@
 import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import { SitePage } from "@/web/page";
 import { candidateRegister, candidateLogin, candidateLogout, candidateUpdate, candidateReset, getCandidate, candidateProfile } from "./candidate-accounts";
+import { updateNotificationPreferences, markCandidateNotifications } from "./candidate-notifications";
 import { CandidateContext } from "@/web/candidate-context";
 import { candidateCVDownload, getAuthorizedCV, canPreviewCV, type CVScope } from "./candidate-cv";
 import { CVPreviewPage } from "@/web/pages/cv-preview";
@@ -74,6 +75,8 @@ export async function handleRequest(request: Request, template: string, clientIp
     if(method==="POST" && pathname==="/api/candidate/register")return candidateRegister(request,clientIp);
     if(method==="POST" && pathname==="/api/candidate/login")return candidateLogin(request,clientIp);
     if(method==="POST" && pathname==="/api/candidate/logout")return candidateLogout(request);
+    if(method==="POST" && pathname==="/api/candidate/notification-preferences")return updateNotificationPreferences(request);
+    if(method==="POST" && pathname==="/api/candidate/notifications/read")return markCandidateNotifications(request);
     if(method==="POST" && pathname==="/api/candidate/profile")return candidateUpdate(request);
     if(method==="POST" && pathname==="/api/candidate/reset")return candidateReset(request,clientIp);
     if (method === "POST" && pathname === "/api/guest/code") return requestContactCode(request,clientIp);
