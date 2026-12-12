@@ -164,7 +164,7 @@ let queueBusy=false;
 async function processNotifications(){
   if(queueBusy)return;
   queueBusy=true;
-  try{const app=await load();const results=await Promise.allSettled([app.processTrackingQueue(),app.processRecruitmentNotifications()]);if(results.some(r=>r.status==="rejected"))console.error("GTEX notification queue maintenance paused");}
+  try{const app=await load();app.processInterviewReminders();const results=await Promise.allSettled([app.processTrackingQueue(),app.processRecruitmentNotifications()]);if(results.some(r=>r.status==="rejected"))console.error("GTEX notification queue maintenance paused");}
   catch{console.error("GTEX notification queue maintenance paused");}
   finally{queueBusy=false;}
 }
