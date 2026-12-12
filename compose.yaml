@@ -1,0 +1,22 @@
+services:
+  careers:
+    build: .
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3000"
+      GTEX_DATA_DIR: /app/data
+      GTEX_ALLOW_REPEAT_TEST_APPLICATIONS: "false"
+      GTEX_DISABLE_TEST_RATE_LIMITS: "false"
+      GTEX_TEST_PHONE: ""
+      GTEX_TEST_EMAIL: ""
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - careers-data:/app/data
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 45s
+volumes:
+  careers-data:
