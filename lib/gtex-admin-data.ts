@@ -1,4 +1,5 @@
 import { ownerEmail } from "@/server/identity";
+import { notificationRules } from "@/server/notification-rules";
 import { recruitmentNotificationsEnabled } from "@/server/recruitment-notifications";
 import { channelReady } from "@/server/notifications";
 import { rows,one,getCatalog,getSettings,AppError,now } from "./gtex-db";
@@ -80,7 +81,7 @@ export async function overview(actor:AdminActor){
  const closing=active.filter(v=>v.closes_at&&v.closes_at<=new Date(Date.now()+7*86400_000).toISOString()).length;
  const configuredOwner=ownerEmail();
  const recruiters=actor.role==="branch"?[]:rows<{id:string;name:string;email:string}>("SELECT id,name,email FROM admin_users WHERE active=1 AND role IN ('super','recruiter') ORDER BY name,email");
- return {recruiters,localTesting:localTesting(),actor:{name:actor.name,role:actor.role},catalog,settings,templates,stats:{...stats,active:active.length,closing},applications,users:users.map(u=>({...u,is_owner:u.email===configuredOwner,branch_ids:permissions.filter(p=>p.admin_id===u.id).map(p=>p.branch_id)})),audit:auditLog,emailConfigured:channelReady("email"),smsConfigured:channelReady("sms"),recruitmentNotificationsEnabled:recruitmentNotificationsEnabled()};
+ return {notificationRules:actor.role==="branch"?[]:notificationRules(),recruiters,localTesting:localTesting(),actor:{name:actor.name,role:actor.role},catalog,settings,templates,stats:{...stats,active:active.length,closing},applications,users:users.map(u=>({...u,is_owner:u.email===configuredOwner,branch_ids:permissions.filter(p=>p.admin_id===u.id).map(p=>p.branch_id)})),audit:auditLog,emailConfigured:channelReady("email"),smsConfigured:channelReady("sms"),recruitmentNotificationsEnabled:recruitmentNotificationsEnabled()};
 }
 export async function applicationDetail(actor:AdminActor,id:string){
  await assertApplication(actor,id);
