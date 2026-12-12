@@ -1,6 +1,9 @@
 import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import { SitePage } from "@/web/page";
-import { one } from "@/lib/gtex-db";
+import { one, getSettings } from "@/lib/gtex-db";
+import { requestContactCode, exchangeGuestLink, recoverGuestLink, guestApplication, logoutGuest } from "./guest-tracking";
+import { guestTrackingEnabled } from "./notifications";
+import { GuestTrackingPage } from "@/web/pages/guest-tracking";
 import { ensureSeed } from "@/lib/gtex-seed";
 import { loadPage } from "./page-data";
 import { GET as getCatalog } from "./api/catalog";
@@ -27,7 +30,20 @@ export async function handleRequest(request: Request, template: string, clientIp
     }
   }
 
+  if (pathname === "/track" && method === "GET") {
+    const params=new URL(request.url).searchParams;
+    const enabled=guestTrackingEnabled();
+    const token=enabled?(params.get("token")||"").slice(0,43):"";
+    const html=template.replace("<!--gtex-head-->",()=>'<title>ჩემი განაცხადი | GTEX</title><meta name="robots" content="noindex, nofollow"><meta name="referrer" content="no-referrer">')
+      .replace("<!--gtex-page-->",()=>renderToStaticMarkup(enabled?<GuestTrackingPage token={token} invalid={params.has("invalid")} requested={params.has("requested")} application={token?null:guestApplication(request)} email={getSettings().recruitment_email}/>:<main className="container centered-page"><h1>სერვისი ჯერ მიუწვდომელია</h1><a href="/">მთავარი</a></main>))
+      .replace("<!--gtex-data-->","");
+    return new Response(html,{status:enabled?200:503,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"private, no-store","Referrer-Policy":"no-referrer","X-Robots-Tag":"noindex, nofollow"}});
+  }
   if (pathname.startsWith("/api/")) {
+    if (method === "POST" && pathname === "/api/guest/code") return requestContactCode(request,clientIp);
+    if (method === "POST" && pathname === "/api/guest/access") return exchangeGuestLink(request,clientIp);
+    if (method === "POST" && pathname === "/api/guest/recover") return recoverGuestLink(request,clientIp);
+    if (method === "POST" && pathname === "/api/guest/logout") return logoutGuest(request);
     if (method === "GET" && pathname === "/api/catalog") return getCatalog();
     if (method === "POST" && pathname === "/api/apply") return apply(request, clientIp);
     if (method === "GET" && pathname === "/api/admin") return getAdmin(request);
