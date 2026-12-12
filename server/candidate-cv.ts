@@ -1,9 +1,10 @@
 import { one, AppError, errorResponse } from "@/lib/gtex-db";
+import { profileCV } from "./candidate-workspace";
 import { getCandidate } from "./candidate-accounts";
 import { guestApplication } from "./guest-tracking";
 import { guestTrackingEnabled } from "./notifications";
 
-export type CVScope = "guest"|"candidate";
+export type CVScope = "guest"|"candidate"|"profile";
 type StoredCV = { original_name:string; mime:string; content:Uint8Array<ArrayBuffer> };
 
 const privateHeaders = {
@@ -17,6 +18,7 @@ const privateHeaders = {
 export function getAuthorizedCV(request:Request,scope:CVScope):StoredCV {
   const reference=new URL(request.url).searchParams.get("ref")||"";
   const notFound=()=>new AppError(404,"ფაილი ვერ მოიძებნა ან წვდომის ვადა ამოიწურა.");
+  if(scope==="profile"){const account=getCandidate(request);const file=account?profileCV(account.id,reference):null;if(!file)throw notFound();return {original_name:file.name,mime:file.mime,content:file.bytes};}
   if(!/^GTX-[A-F0-9]{10}$/.test(reference))throw notFound();
   let applicationId:string|undefined;
   if(scope==="guest") {
