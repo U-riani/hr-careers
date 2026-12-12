@@ -1,6 +1,6 @@
 import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import { SitePage } from "@/web/page";
-import { candidateRegister, candidateLogin, candidateLogout, candidateUpdate, candidateReset, getCandidate, candidateProfile } from "./candidate-accounts";
+import { candidateRegister, candidateLogin, candidateLogout, candidateUpdate, candidateReset, candidateChangePassword, getCandidate, candidateProfile } from "./candidate-accounts";
 import { getCandidateNotificationInbox, updateNotificationPreferences, markCandidateNotifications } from "./candidate-notifications";
 import { workspaceAction } from "./candidate-workspace";
 import { CandidateContext } from "@/web/candidate-context";
@@ -82,6 +82,7 @@ export async function handleRequest(request: Request, template: string, clientIp
     if(method==="POST" && pathname==="/api/candidate/notification-preferences")return updateNotificationPreferences(request);
     if(method==="POST" && pathname==="/api/candidate/notifications/read")return markCandidateNotifications(request);
     if(method==="POST" && pathname==="/api/candidate/profile")return candidateUpdate(request);
+    if(method==="POST" && pathname==="/api/candidate/change-password")return candidateChangePassword(request,clientIp);
     if(method==="POST" && pathname==="/api/candidate/reset")return candidateReset(request,clientIp);
     if (method === "POST" && pathname === "/api/guest/code") return requestContactCode(request,clientIp);
     if (method === "POST" && pathname === "/api/guest/access") return exchangeGuestLink(request,clientIp);
