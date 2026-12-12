@@ -118,3 +118,22 @@ export async function candidateReset(request:Request,ip?:string) {
   });
  }catch(error){return errorResponse(error);}
 }
+
+export async function candidateChangePassword(request:Request,ip?:string){
+ try{
+  sameOrigin(request);const account=getCandidate(request);if(!account)throw new AppError(401,"გთხოვთ, შეხვიდეთ ანგარიშში.");
+  if(ip)rateLimit("candidate-change-password-ip:"+ip,15);
+  rateLimit("candidate-change-password-account:"+account.id,5);
+  const parsed=z.object({current:z.string().min(1).refine(x=>Buffer.byteLength(x)<=256),password:passwordSchema,confirm:z.string()}).safeParse(await request.json().catch(()=>null));
+  if(!parsed.success||parsed.data.password!==parsed.data.confirm)throw invalid();
+  const stored=one<{salt:Uint8Array;password_hash:Uint8Array}>("SELECT salt,password_hash FROM candidate_accounts WHERE id=?",account.id);
+  if(!stored||!timingSafeEqual(await hashPassword(parsed.data.current,stored.salt),stored.password_hash))throw new AppError(401,"მიმდინარე პაროლი არასწორია.");
+  const salt=randomBytes(16),hash=await hashPassword(parsed.data.password,salt);
+  return transaction(()=>{
+   if(getCandidate(request)?.id!==account.id||!one("SELECT id FROM candidate_accounts WHERE id=? AND password_hash=?",account.id,stored.password_hash))throw new AppError(401,"ხელახლა შედით ანგარიშში.");
+   run("UPDATE candidate_accounts SET salt=?,password_hash=?,updated_at=? WHERE id=?",salt,hash,now(),account.id);
+   run("DELETE FROM candidate_account_sessions WHERE account_id=?",account.id);
+   return result(session(request,account.id));
+  });
+ }catch(error){return errorResponse(error);}
+}
