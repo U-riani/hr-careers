@@ -377,3 +377,5 @@ input[type=radio],input[type=checkbox]{accent-color:var(--g-red);width:17px;heig
 .candidate-preference small{font-size:.8rem;opacity:.75}
 .candidate-preference input{width:20px;height:20px;accent-color:var(--g-red,#d23128)}
 @media(max-width:520px){.candidate-notification{grid-template-columns:32px minmax(0,1fr);gap:10px}.candidate-notification-icon{width:32px;height:32px}.candidate-notifications>.subheading{flex-wrap:wrap;gap:10px}}
+
+.candidate-overview-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.candidate-overview-grid a{color:inherit;text-decoration:none}.candidate-overview-grid strong{font-size:1.8rem}.candidate-overview-grid a:hover{border-color:var(--g-red,#d23128)}
