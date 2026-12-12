@@ -21,5 +21,5 @@ export type PageView = (
   | { kind: "admin"; initial: Overview }
   | { kind: "not-found"; email: string }
   | { kind: "candidate-auth"; mode:"login"|"register"|"reset"; email:string; consentVersion:string; emailReady:boolean }
-  | { kind: "candidate-profile"; email:string; profile:CandidateProfile; applications:CandidateApplication[]; inbox:CandidateNotificationInbox; initialTab:"profile"|"applications"|"notifications"|"preferences"; saved:boolean }
+  | { kind: "candidate-profile"; email:string; profile:CandidateProfile; applications:CandidateApplication[]; inbox:CandidateNotificationInbox; selectedReference?:string; initialTab:"profile"|"applications"|"notifications"|"preferences"; saved:boolean }
 ) & { candidate?:CandidateProfile|null };
