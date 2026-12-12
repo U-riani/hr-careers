@@ -151,6 +151,31 @@ const offerJobs=await notificationDetail();
 assert.equal(offerJobs.length,4,"A new public status creates a new event for each verified channel");
 assert.ok(offerJobs.filter(j=>initialJobs.some(old=>old.id===j.id)).every(j=>j.status!=="queued"),"Obsolete queued notices are cancelled");
 console.log("PASS: verified channel recruitment notifications, duplicate prevention and obsolete job cancellation.");
+const notificationAction=(action,data)=>request("/api/admin",{method:"POST",headers:hrHeaders,body:JSON.stringify({action,data})});
+const newPatternName="Synthetic automatic invitation pattern";
+assert.equal((await notificationAction("template.save",{channel:"email",name:newPatternName,subject:"Invitation {reference}",body:"Hello {name}. {event}: {tracking_link}",active:1})).status,200);
+const ruleOverview=await (await request("/api/admin?view=overview",{headers:hrHeaders})).json();
+assert.equal(ruleOverview.notificationRules.length,20);
+const pattern=ruleOverview.templates.find(t=>t.name===newPatternName);
+assert.ok(pattern);
+const configured={event:"invited",email:{enabled:true,template_id:pattern.id},sms:{enabled:false,template_id:null}};
+assert.equal((await notificationAction("notification.rules.save",configured)).status,200);
+assert.equal((await notificationAction("notification.rules.save",{...configured,sms:{enabled:true,template_id:pattern.id}})).status,400,"Cross-channel template references must be rejected");
+assert.equal((await notificationAction("template.save",{...pattern,active:0})).status,400,"Referenced template must be unassigned before deactivation");
+assert.equal((await changeStatus("invited")).status,200);
+const invitationJobs=await notificationDetail();
+assert.equal(invitationJobs.length,5);
+const invitationJob=invitationJobs.find(j=>!offerJobs.some(o=>o.id===j.id));
+assert.equal(invitationJob.channel,"email");
+assert.equal((await notificationAction("notification.rules.save",{...configured,email:{enabled:false,template_id:pattern.id}})).status,200);
+assert.ok((await notificationDetail()).filter(j=>j.id===invitationJob.id).every(j=>j.status!=="queued"),"Disabled rule cancels outstanding queued messages");
+const jobCount=(await notificationDetail()).length;
+assert.equal((await notificationAction("application.status",{ids:[application.id],status:"review",notify_external:false})).status,200);
+assert.equal((await notificationDetail()).length,jobCount,"Silent change creates no external messages");
+assert.equal((await notificationAction("communication.email",{id:application.id,template_id:pattern.id,subject:"Synthetic test",body:"Generic communication",confirmed:true})).status,200);
+assert.equal((await (await request("/api/admin?view=detail&id="+application.id,{headers:hrHeaders})).json()).application.status,"review","Generic email must not advance status");
+console.log("PASS: HR event rules, channel selection, pattern validation, queue cancellation, silent updates and generic communication status isolation.");
+
 
 // The account owner can inspect and mark only their own notifications.
 const inboxLogin=await candidatePost("login",{email,password:newPassword});
