@@ -1,3 +1,5 @@
+import { validateCV } from "@/server/cv-validation";
+import { profileCV } from "@/server/candidate-workspace";
 import { z } from "zod";
 import { AppError, one, rows, run, uid, now, getCatalog, getSettings, errorResponse, sameOrigin, transaction } from "@/lib/gtex-db";
 import { ensureSeed } from "@/lib/gtex-seed";
@@ -13,7 +15,7 @@ import { verificationSchema, checkContact, consumeContact, type GuestSnapshot } 
 
 const nullableID=z.string().max(100).nullable();
 const schema=z.object({
- vacancy_id:z.string().min(1).max(100),full_name:z.string().trim().min(2).max(100),phone:z.string().trim().min(7).max(30),
+ profile_cv_version:z.string().uuid().optional(),vacancy_id:z.string().min(1).max(100),full_name:z.string().trim().min(2).max(100),phone:z.string().trim().min(7).max(30),
  email:z.union([z.literal(""),z.string().trim().email().max(200)]).default(""),
  preferences:z.array(z.object({city_id:z.string().max(100),location_id:nullableID,preferred_branch_id:nullableID})).max(30),
  answers:z.record(z.string().max(100),z.string().max(700)),comment:z.string().max(1000).default(""),linkedin:z.string().max(400).default(""),
@@ -21,17 +23,6 @@ const schema=z.object({
  notification_sms:z.boolean().default(false), notification_email:z.boolean().default(false), sms_proof:verificationSchema.optional(), email_proof:verificationSchema.optional(),
  consent:z.literal(true),consent_version:z.string().max(80),token:z.string().uuid(),website:z.string().max(200).default(""),
 });
-async function validateCV(file:File){
- const ext=file.name.toLowerCase().split(".").pop();
- const expected:Record<string,string>={pdf:"application/pdf",doc:"application/msword",docx:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"};
- if(!ext||!expected[ext]||file.size>5*1024*1024||file.size<=0)throw new AppError(400,"CV უნდა იყოს PDF, DOC ან DOCX, მაქსიმუმ 5 MB.");
- if(file.type&&file.type!==expected[ext]&&file.type!=="application/octet-stream"&&!(ext==="docx"&&file.type==="application/zip"))throw new AppError(400,"ფაილის ტიპი არ შეესაბამება ფორმატს.");
- const bytes=new Uint8Array(await file.arrayBuffer());
- const valid=ext==="pdf"?new TextDecoder().decode(bytes.slice(0,5))==="%PDF-":ext==="doc"?[208,207,17,224,161,177,26,225].every((n,i)=>bytes[i]===n):bytes[0]===80&&bytes[1]===75&&new TextDecoder().decode(bytes).includes("word/");
- if(!valid)throw new AppError(400,"ფაილის შიგთავსი არ შეესაბამება მითითებულ ფორმატს.");
- const name=file.name.replace(/[^\p{L}\p{N} ._()-]/gu,"_").slice(-150);
- return {bytes,mime:expected[ext],name};
-}
 
 const noStore = { "Cache-Control": "no-store" };
 
@@ -80,7 +71,9 @@ export async function POST(request: Request, clientIp: string | undefined) {
       if (data.notification_email) emailTo = checkContact("email",data.email,data.email_proof);
     }
     const upload = form?.get("cv");
-    const cv = upload instanceof File && upload.size > 0 ? await validateCV(upload) : null;
+    if(data.profile_cv_version&&(!account||upload instanceof File&&upload.size>0))throw new AppError(400,"აირჩიეთ მხოლოდ ერთი CV.");
+    const cv = data.profile_cv_version&&account?profileCV(account.id,data.profile_cv_version):upload instanceof File && upload.size > 0 ? await validateCV(upload) : null;
+    if(data.profile_cv_version&&!cv)throw new AppError(409,"CV შეიცვალა. განაახლეთ გვერდი.");
     let createdId = "";
     const notificationJobs:string[]=[];
     const response = transaction(() => {
