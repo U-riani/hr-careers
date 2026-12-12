@@ -74,7 +74,7 @@ export async function handleRequest(request: Request, template: string, clientIp
     const enabled=guestTrackingEnabled();
     const token=enabled?(params.get("token")||"").slice(0,43):"";
     const html=template.replace("<!--gtex-head-->",()=>'<title>ჩემი განაცხადი | GTEX</title><meta name="robots" content="noindex, nofollow"><meta name="referrer" content="strict-origin">')
-      .replace("<!--gtex-page-->",()=>renderToStaticMarkup(<CandidateContext.Provider value={(()=>{const a=getCandidate(request);return a?candidateProfile(a):null;})()}>{enabled?<GuestTrackingPage token={token} invalid={params.has("invalid")} requested={params.has("requested")} application={token?null:guestApplication(request)} email={getSettings().recruitment_email}/>:<main className="container centered-page"><h1>სერვისი ჯერ მიუწვდომელია</h1><a href="/">მთავარი</a></main>}</CandidateContext.Provider>))
+      .replace("<!--gtex-page-->",()=>renderToStaticMarkup(<CandidateContext.Provider value={(()=>{const a=getCandidate(request);return a?candidateProfile(a):null;})()}>{enabled?<GuestTrackingPage token={token} invalid={params.has("invalid")} requested={params.has("requested")} recovery={params.get("recovery")||""} application={token?null:guestApplication(request)} email={getSettings().recruitment_email}/>:<main className="container centered-page"><h1>სერვისი ჯერ მიუწვდომელია</h1><a href="/">მთავარი</a></main>}</CandidateContext.Provider>))
       .replace("<!--gtex-data-->","");
     return new Response(html,{status:enabled?200:503,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"private, no-store","Referrer-Policy":"strict-origin","X-Robots-Tag":"noindex, nofollow"}});
   }
