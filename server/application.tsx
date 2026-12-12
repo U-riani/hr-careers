@@ -2,8 +2,9 @@ import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import { SitePage } from "@/web/page";
 import { candidateRegister, candidateLogin, candidateLogout, candidateUpdate, candidateReset, getCandidate, candidateProfile } from "./candidate-accounts";
 import { CandidateContext } from "@/web/candidate-context";
-import { candidateCVDownload } from "./candidate-cv";
-import { one, getSettings } from "@/lib/gtex-db";
+import { candidateCVDownload, getAuthorizedCV, canPreviewCV, type CVScope } from "./candidate-cv";
+import { CVPreviewPage } from "@/web/pages/cv-preview";
+import { one, getSettings, AppError } from "@/lib/gtex-db";
 import { requestContactCode, exchangeGuestLink, recoverGuestLink, guestApplication, logoutGuest } from "./guest-tracking";
 import { guestTrackingEnabled } from "./notifications";
 import { GuestTrackingPage } from "@/web/pages/guest-tracking";
@@ -33,6 +34,27 @@ export async function handleRequest(request: Request, template: string, clientIp
     }
   }
 
+  if (pathname === "/cv-preview" && method === "GET") {
+    const params=new URL(request.url).searchParams;
+    const rawScope=params.get("scope");
+    const scope:CVScope=rawScope==="guest"?"guest":"candidate";
+    const reference=params.get("ref")||"";
+    let name="",previewable=false,status=200,error:string|undefined;
+    try {
+      if(rawScope!=="guest"&&rawScope!=="candidate")throw new AppError(404,"ფაილი ვერ მოიძებნა.");
+      const file=getAuthorizedCV(request,scope);
+      name=file.original_name;
+      previewable=canPreviewCV(file);
+    }catch(e){
+      status=e instanceof AppError?e.status:500;
+      error=e instanceof AppError?e.message:"დაფიქსირდა შეცდომა. სცადეთ მოგვიანებით.";
+    }
+    const account=getCandidate(request);
+    const html=template.replace("<!--gtex-head-->",()=>'<title>CV | GTEX</title><meta name="robots" content="noindex, nofollow"><meta name="referrer" content="no-referrer">')
+      .replace("<!--gtex-page-->",()=>renderToStaticMarkup(<CandidateContext.Provider value={account?candidateProfile(account):null}><CVPreviewPage name={name} reference={reference} scope={scope} email={getSettings().recruitment_email} previewable={previewable} error={error}/></CandidateContext.Provider>))
+      .replace("<!--gtex-data-->","");
+    return new Response(html,{status,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"private, no-store","Referrer-Policy":"no-referrer","X-Robots-Tag":"noindex, nofollow","Content-Security-Policy":"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"}});
+  }
   if (pathname === "/track" && method === "GET") {
     const params=new URL(request.url).searchParams;
     const enabled=guestTrackingEnabled();
