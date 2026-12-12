@@ -29,6 +29,7 @@ export async function workspaceAction(request:Request,action:string){
    return ok();
   }
   const input=await request.json().catch(()=>null);
+  if(owner(request).id!==a.id)throw new AppError(401,"ხელახლა შედით ანგარიშში.");
   if(action==="cv-delete"){
    if(input?.confirmed!==true)throw new AppError(400,"დაადასტურეთ წაშლა.");
    run("DELETE FROM candidate_profile_cv WHERE account_id=?",a.id);return ok();
