@@ -1,11 +1,11 @@
 import { useEffect,useState } from "react";
 import { CalendarDays } from "lucide-react";
 import { request,Dropdown,TextField,Loading } from "./admin-shared";
-import { dateText } from "@/lib/gtex-model";
+import { dateText,tbilisiDateKey } from "@/lib/gtex-model";
 
 type Interview={id:string;application_id:string;date_time:string;location:string;interviewer:string;status:string;candidate_response:string;reference:string;full_name:string;vacancy_title:string;is_test:number};
 const statusLabels:Record<string,string>={planned:"დაგეგმილი",completed:"ჩატარებული",cancelled:"გაუქმებული",no_show:"არ გამოცხადდა"};
-const dateKey=(d:Date)=>new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Tbilisi",year:"numeric",month:"2-digit",day:"2-digit"}).format(d);
+const dateKey=tbilisiDateKey;
 export function InterviewCalendar({navigate}:{navigate:(reference:string)=>void}){
  const [from,setFrom]=useState(dateKey(new Date())),[to,setTo]=useState(dateKey(new Date(Date.now()+30*86400_000))),[status,setStatus]=useState("planned"),[items,setItems]=useState<Interview[]>([]),[busy,setBusy]=useState(true),[error,setError]=useState("");
  useEffect(()=>{
