@@ -1,8 +1,6 @@
 import { hydrateRoot } from "react-dom/client";
 import { SitePage } from "./page";
 import type { PageView } from "./page-types";
-import "./globals.css";
-import "./gtex.css";
 
 const root = document.getElementById("root");
 const state = document.getElementById("gtex-page-data");
