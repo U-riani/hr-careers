@@ -1,7 +1,7 @@
 import { PublicFrame } from "@/components/gtex/public-shell";
 import type { GuestSnapshot } from "@/server/guest-tracking";
 
-const statuses: Record<string,string> = {new:"განაცხადი მიღებულია", reviewing:"განხილვაშია", interview:"გასაუბრება", hired:"დასაქმებულია", rejected:"არ შეირჩა", withdrawn:"განაცხადი გაუქმებულია"};
+const statuses: Record<string,string> = {new:"განაცხადი მიღებულია", review:"განხილვაშია", shortlist:"განხილვაშია", invite_pending:"განხილვაშია", reserve:"განხილვაშია", invited:"გასაუბრებაზე მოწვეული", interview:"გასაუბრება დაგეგმილია", offer:"სამუშაო შეთავაზება", hired:"დასაქმებულია", rejected:"არ შეირჩა", withdrawn:"განაცხადი გაუქმებულია"};
 export function GuestTrackingPage({token,invalid,requested,application,email}:{token:string;invalid:boolean;requested:boolean;application:{snapshot:GuestSnapshot;status:string}|null;email:string}) {
   const s=application?.snapshot;
   return <PublicFrame email={email}><div className="container success-page"><div className="success-card">
