@@ -16,7 +16,7 @@ export type Preference = {city_id:string;location_id:string|null;preferred_branc
 export type SearchFilters = {city?:string;location?:string;brand?:string;branch?:string;category?:string;employment?:string;schedule?:string;contract?:string;keyword?:string;sort?:string};
 export type AdminActor = {id:string;principal_id:string;email:string;name:string;role:"super"|"recruiter"|"branch";branchIds:string[]};
 export type Settings = Record<string,string>;
-export type Application = {id:string;reference:string;is_test?:number;candidate_id:string;vacancy_id:string;vacancy_title:string;full_name:string;phone:string;email:string;status:string;score:number;score_json:string;source:string;comment:string;linkedin:string;assigned_branch_id:string|null;favorite:number;rating:number;consent_version:string;applied_at:string;updated_at:string;preferences:Preference[];has_cv:number;last_contact:string|null;experience?:string};
+export type Application = {id:string;reference:string;is_test?:number;recruiter_id?:string|null;candidate_id:string;vacancy_id:string;vacancy_title:string;full_name:string;phone:string;email:string;status:string;score:number;score_json:string;source:string;comment:string;linkedin:string;assigned_branch_id:string|null;favorite:number;rating:number;consent_version:string;applied_at:string;updated_at:string;preferences:Preference[];has_cv:number;last_contact:string|null;experience?:string};
 export const communicationChannelLabel=(channel:string)=>channel==="email"?"ელფოსტა":channel==="sms"?"SMS":channel==="whatsapp"?"WhatsApp":channel;
 export type Template = {id:string;channel:string;name:string;subject:string;body:string;active:number};
 
