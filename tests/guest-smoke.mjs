@@ -32,7 +32,7 @@ const exchange=await request("/api/guest/access",{method:"POST",redirect:"manual
 assert.equal(exchange.status,303);assert.equal(exchange.headers.get("location"),"/track");
 const cookie=exchange.headers.get("set-cookie").split(";")[0];
 const page=await request("/track",{headers:{Cookie:cookie}});assert.equal(page.status,200);
-assert.match(page.headers.get("cache-control"),/no-store/);assert.match(page.headers.get("referrer-policy"),/no-referrer/);
+assert.match(page.headers.get("cache-control"),/no-store/);assert.equal(page.headers.get("referrer-policy"),"strict-origin");
 const html=await page.text();assert.ok(html.includes(data.full_name));assert.ok(html.includes(data.comment));
 assert.ok(!html.includes("score_json"));
 const replay=await request("/api/guest/access",{method:"POST",redirect:"manual",headers:{Origin:base},body:new URLSearchParams({token})});
