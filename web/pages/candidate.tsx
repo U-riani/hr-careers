@@ -41,8 +41,8 @@ export function CandidateAuth({mode,email,consentVersion,emailReady}:{mode:"logi
  </div></div></PublicFrame>;
 }
 
-export function CandidateProfilePage({profile,applications,email,initialTab="profile"}:{profile:CandidateProfile;applications:CandidateApplication[];email:string;initialTab?:"profile"|"applications"}) {
- const [tab,setTab]=useState(initialTab),[name,setName]=useState(profile.full_name),[phone,setPhone]=useState(profile.phone),[busy,setBusy]=useState(false),[notice,setNotice]=useState(""),[error,setError]=useState("");
+export function CandidateProfilePage({profile,applications,email,initialTab="profile",saved=false}:{profile:CandidateProfile;applications:CandidateApplication[];email:string;initialTab?:"profile"|"applications";saved?:boolean}) {
+ const [tab,setTab]=useState(initialTab),[name,setName]=useState(profile.full_name),[phone,setPhone]=useState(profile.phone),[busy,setBusy]=useState(false),[notice,setNotice]=useState(saved?"ცვლილებები შენახულია.":""),[error,setError]=useState("");
  async function save(e:FormEvent){
   e.preventDefault();setBusy(true);setNotice("");setError("");
   try{await post("profile",{full_name:name,phone});window.location.assign("/profile?saved=1");}catch(e){setError(e instanceof Error?e.message:"დაფიქსირდა შეცდომა.");}finally{setBusy(false);}
