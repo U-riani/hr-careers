@@ -5,12 +5,13 @@ import { type Overview,type Perform,request,RowBar,Blank,Alert } from "./admin-s
 import { Logo } from "./public-shell";
 import { VacanciesAdmin } from "./admin-vacancies";
 import { DirectoryAdmin } from "./admin-directory";
+import { InterviewCalendar } from "./admin-interviews";
 import { ApplicationsAdmin } from "./admin-applications";
 import { TemplatesAdmin,SettingsAdmin,UsersAdmin,AuditAdmin } from "./admin-settings";
 import { PIPELINE,SOURCES,ROLES,label,dateText,prettyPreference } from "@/lib/gtex-model";
 const allTabs=[
  {key:"dashboard",label:"მიმოხილვა",icon:LayoutDashboard},{key:"vacancies",label:"ვაკანსიები",icon:BriefcaseBusiness},{key:"applications",label:"კანდიდატები",icon:UsersRound},
- {key:"directory",label:"ლოკაციები და ფილიალები",icon:MapPin},{key:"reports",label:"ანგარიშები",icon:ChartNoAxesCombined},{key:"templates",label:"შაბლონები",icon:MessageSquareText},
+ {key:"interviews",label:"გასაუბრებები",icon:CalendarDays},{key:"directory",label:"ლოკაციები და ფილიალები",icon:MapPin},{key:"reports",label:"ანგარიშები",icon:ChartNoAxesCombined},{key:"templates",label:"შაბლონები",icon:MessageSquareText},
  {key:"settings",label:"პარამეტრები",icon:Settings2},{key:"users",label:"მომხმარებლები",icon:ShieldCheck},{key:"audit",label:"ცვლილებების ისტორია",icon:History},
 ];
 function Kpi({title,value,icon:Icon,hint,onClick}:{title:string;value:string|number;icon:React.ComponentType<any>;hint:string;onClick?:()=>void}){
@@ -29,7 +30,7 @@ function Reports({d}:{d:Overview}){
 }
 export function AdminApp({initial}:{initial:Overview}){
  const [d,setD]=useState(initial),[tab,setTab]=useState("dashboard"),[filter,setFilter]=useState<Record<string,string>>({}),[appKey,setAppKey]=useState(0),[navOpen,setNavOpen]=useState(false),[notice,setNotice]=useState(""),[error,setError]=useState(""),[refreshing,setRefreshing]=useState(false);
- const available=allTabs.filter(t=>d.actor.role==="branch"?["dashboard","applications","reports"].includes(t.key):d.actor.role==="recruiter"?!["users","audit"].includes(t.key):true);
+ const available=allTabs.filter(t=>d.actor.role==="branch"?["dashboard","applications","interviews","reports"].includes(t.key):d.actor.role==="recruiter"?!["users","audit"].includes(t.key):true);
  const active=available.find(t=>t.key===tab)||available[0],refresh=useCallback(async()=>{setRefreshing(true);try{setD(await request<Overview>("/api/admin?view=overview"));}catch(e){setError(e instanceof Error?e.message:"განახლება ვერ მოხერხდა");}finally{setRefreshing(false);}},[]);
  const perform:Perform=async(action,data)=>{setNotice("");setError("");try{const result=await request("/api/admin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,data})});setNotice("ცვლილება წარმატებით შენახულია.");await refresh();setTimeout(()=>setNotice(""),4500);return result;}catch(e){setError(e instanceof Error?e.message:"მოქმედება ვერ შესრულდა");throw e;}};
  function navigate(key:string,initialFilter:Record<string,string>={}){setTab(key);setFilter(initialFilter);if(key==="applications")setAppKey(k=>k+1);setNavOpen(false);setError("");}
@@ -40,6 +41,7 @@ export function AdminApp({initial}:{initial:Overview}){
   {tab==="vacancies"&&<VacanciesAdmin catalog={d.catalog} perform={perform}/>}
   {tab==="applications"&&<ApplicationsAdmin key={appKey} overview={d} perform={perform} initialFilter={filter}/>}
   {tab==="directory"&&<DirectoryAdmin catalog={d.catalog} perform={perform}/>}
+  {tab==="interviews"&&<InterviewCalendar navigate={reference=>navigate("applications",{q:reference})}/>}
   {tab==="reports"&&<Reports d={d}/>}
   {tab==="templates"&&<TemplatesAdmin overview={d} perform={perform}/>}
   {tab==="settings"&&<SettingsAdmin overview={d} perform={perform}/>}
