@@ -4,7 +4,7 @@ import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 
 export const databasePath = () => resolve(process.env.GTEX_DATA_DIR || "data", "gtex.sqlite");
 
-const migrations = ["001_gtex.sql", "002_node_runtime.sql", "003_guest_tracking.sql", "004_candidate_accounts.sql", "005_test_applications.sql", "006_tracking_notification_queue.sql", "007_recruitment_notifications.sql", "008_candidate_notifications.sql","009_candidate_workspace.sql","010_interview_management.sql","011_recruiter_assignments.sql"];
+const migrations = ["001_gtex.sql", "002_node_runtime.sql", "003_guest_tracking.sql", "004_candidate_accounts.sql", "005_test_applications.sql", "006_tracking_notification_queue.sql", "007_recruitment_notifications.sql", "008_candidate_notifications.sql","009_candidate_workspace.sql","010_interview_management.sql","011_recruiter_assignments.sql","012_notification_rules.sql"];
 let connection: DatabaseSync | undefined;
 
 export function inTransaction<T>(db: DatabaseSync, action: () => T): T {
