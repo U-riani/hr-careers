@@ -200,7 +200,8 @@ export async function adminAction(actor:AdminActor,action:string,input:unknown):
   if(d.status==="planned")await setStatus(actor,[d.id],"interview");return {};
  }
  if(action==="template.save"){
-  requireHR(actor);const d=parse(z.object({id:id.optional(),channel:z.enum(["email","whatsapp"]),name,subject:str(200),body:z.string().trim().min(1).max(5000),active:active}),input),tId=d.id||uid();
+  requireHR(actor);const d=parse(z.object({id:id.optional(),channel:z.enum(["email","whatsapp","sms"]),name,subject:str(200),body:z.string().trim().min(1).max(5000),active:active}),input),tId=d.id||uid();
+  if(d.channel==="sms"&&d.body.length>500)throw new AppError(400,"SMS შაბლონი უნდა შეიცავდეს მაქსიმუმ 500 სიმბოლოს.");
   if(d.id&&!await one("SELECT id FROM message_templates WHERE id=?",d.id))throw new AppError(404,"შაბლონი ვერ მოიძებნა.");
   await batch([statement("INSERT INTO message_templates(id,channel,name,subject,body,active) VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET channel=excluded.channel,name=excluded.name,subject=excluded.subject,body=excluded.body,active=excluded.active",tId,d.channel,d.name,d.subject,d.body,d.active),auditStatement(actor,"update","template",tId)]);return {};
  }
@@ -218,6 +219,17 @@ export async function adminAction(actor:AdminActor,action:string,input:unknown):
    if(["new","review","shortlist","invite_pending"].includes(a.status))statements.push(statement("UPDATE applications SET status='invited',updated_at=? WHERE id=?",stamp,a.id),statement("INSERT INTO application_status_history(id,application_id,from_status,to_status,actor,created_at) VALUES (?,?,?,'invited',?,?)",uid(),a.id,a.status,actor.name,stamp));
   }
   await batch(statements);return {count:apps.length};
+ }
+ if(action==="communication.sms"){
+  const d=parse(z.object({id,template_id:id,body:z.string().trim().min(1).max(500),confirmed:z.literal(true)}),input),a=await assertApplication(actor,d.id);
+  if(!one("SELECT id FROM message_templates WHERE id=? AND channel='sms' AND active=1",d.template_id))throw new AppError(400,"აირჩიეთ აქტიური SMS შაბლონი.");
+  const phone=normalizePhone(a.phone);
+  if(!phone||!/^\+9955\d{8}$/.test(phone))throw new AppError(400,"კანდიდატის მობილური ნომერი არასწორია.");
+  if(!channelReady("sms"))throw new AppError(503,"SMS სერვისი ჯერ არ არის კონფიგურირებული.");
+  let providerId="";
+  try{providerId=await sendNotification("sms",phone,"",d.body);}
+  catch{await logCommunication(actor,d.id,"sms","failed",d.template_id);throw new AppError(502,"SMS ვერ გაიგზავნა. შეამოწმეთ პროვაიდერი.");}
+  await logCommunication(actor,d.id,"sms","sent",d.template_id,providerId);return {};
  }
  if(action==="communication.email"){
   const d=parse(z.object({id,template_id:nullableId,subject:z.string().trim().min(1).max(200),body:z.string().trim().min(1).max(5000),confirmed:z.literal(true)}),input),a=await assertApplication(actor,d.id);
