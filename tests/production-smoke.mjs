@@ -14,6 +14,7 @@ const env = { ...process.env, HOST: "127.0.0.1", PUBLIC_ORIGIN: "", TRUSTED_PROX
   GTEX_DATA_DIR: dataDir, GTEX_OWNER_EMAIL: email, GTEX_OWNER_NAME: "Smoke Test",
   RESEND_API_KEY: "", EMAIL_FROM: "" };
 const node = process.execPath;
+const dev = process.argv.includes("--dev");
 const envFlag = "--env-file-if-exists=.env";
 let child;
 let logs = "";
@@ -36,7 +37,7 @@ try {
   execFileSync(node, [envFlag, "scripts/admin-password.mjs", email], {
     env, input: password + "\n", stdio: ["pipe", "pipe", "pipe"], timeout: 30000,
   });
-  child = spawn(node, [envFlag, "scripts/start.mjs"], { env, stdio: ["ignore", "pipe", "pipe"] });
+  child = spawn(node, [envFlag, "scripts/start.mjs", ...(dev ? ["--dev"] : [])], { env, stdio: ["ignore", "pipe", "pipe"] });
   child.stdout.on("data", chunk => { logs += chunk; });
   child.stderr.on("data", chunk => { logs += chunk; });
   let spawnError;
@@ -65,16 +66,27 @@ try {
       .map(([tag]) => tag.match(/\bhref=["']([^"']+)["']/i)?.[1]).filter(Boolean);
     assert.ok(links.length, "Stylesheets must be in the initial head: " + path);
     assert.match(html, /id="root">(?!<\/div>)/, "Server-rendered content is required");
+    for (const font of ["Regular", "Bold"]) {
+      const href = "/fonts/NotoSansGeorgian-" + font + ".ttf";
+      const preload = [...head.matchAll(/<link\b[^>]*>/gi)].some(([tag]) =>
+        tag.includes(href) && /\brel=["']preload["']/i.test(tag) && /\bas=["']font["']/i.test(tag) && /\bcrossorigin\b/i.test(tag));
+      assert.ok(preload, "Critical font must be preloaded: " + href);
+      const response = await request(href);
+      assert.equal(response.status, 200, href);
+      assert.match(response.headers.get("content-type") ?? "", /font|octet-stream/i);
+      await response.arrayBuffer();
+    }
     const styles = [];
     for (const href of links) {
       const url = new URL(href, base);
       assert.equal(url.origin, base, "Stylesheet must be local");
-      const css = await request(url);
+      const css = await request(url, { headers: { Accept: "text/css" } });
       assert.equal(css.status, 200, href);
       assert.match(css.headers.get("content-type") ?? "", /text\/css/i);
       styles.push(await css.text());
     }
     assert.ok(styles.join("\n").includes("--g-red"), "GTEX styles must be available before hydration");
+    assert.match(styles.join("\n"), /font-display\s*:\s*optional/, "Late font swaps must be disabled");
     if (path === "/admin") assert.match(res.headers.get("cache-control") ?? "", /no-store/);
   }
   assert.equal((await request("/not-a-real-page")).status, 404);
@@ -102,7 +114,7 @@ try {
   assert.equal((await request("/api/admin?view=overview", { headers: { Cookie: cookie } })).status, 403);
 
   execFileSync(node, ["tests/smoke-api.mjs", base], { env, stdio: "inherit", timeout: 30000 });
-  console.log("PASS: production SSR CSS, health, routes, admin access, session lifecycle and application smoke tests.");
+  console.log("PASS: " + (dev ? "development" : "production") + " SSR CSS, fonts, health, routes, admin access, session lifecycle and application smoke tests.");
 } catch (error) {
   console.error(logs);
   throw error;
