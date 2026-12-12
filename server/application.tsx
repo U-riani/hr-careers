@@ -1,5 +1,6 @@
 import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import { SitePage } from "@/web/page";
+import { one } from "@/lib/gtex-db";
 import { ensureSeed } from "@/lib/gtex-seed";
 import { loadPage } from "./page-data";
 import { GET as getCatalog } from "./api/catalog";
@@ -14,6 +15,17 @@ export { ensureSeed as initialize };
 export async function handleRequest(request: Request, template: string, clientIp: string | undefined) {
   const pathname = new URL(request.url).pathname;
   const method = request.method === "HEAD" ? "GET" : request.method;
+
+  if (pathname === "/healthz") {
+    const headers = { "Cache-Control": "no-store" };
+    if (method !== "GET") return new Response(null, { status: 405, headers: { ...headers, Allow: "GET, HEAD" } });
+    try {
+      if (!one("SELECT 1 FROM settings LIMIT 1")) throw new Error("Database is not initialized");
+      return Response.json({ status: "ok" }, { headers });
+    } catch {
+      return Response.json({ status: "unavailable" }, { status: 503, headers });
+    }
+  }
 
   if (pathname.startsWith("/api/")) {
     if (method === "GET" && pathname === "/api/catalog") return getCatalog();
