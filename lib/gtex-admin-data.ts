@@ -1,4 +1,5 @@
 import { ownerEmail } from "@/server/identity";
+import { channelReady } from "@/server/notifications";
 import { rows,one,getCatalog,getSettings,AppError,now } from "./gtex-db";
 import { scope,assertApplication,audit,requireSuper } from "./gtex-auth";
 import { type AdminActor,type Application,type Catalog,type Template,type Preference,prettyPreference,label,PIPELINE,SOURCES,csvEscape } from "./gtex-model";
@@ -67,7 +68,7 @@ export async function overview(actor:AdminActor){
  const publicCatalog=await getCatalog(true),active=actor.role==="branch"?publicCatalog.vacancies.filter(v=>v.worksites.some(w=>w.branch_id&&actor.branchIds.includes(w.branch_id))):publicCatalog.vacancies;
  const closing=active.filter(v=>v.closes_at&&v.closes_at<=new Date(Date.now()+7*86400_000).toISOString()).length;
  const configuredOwner=ownerEmail();
- return {localTesting:localTesting(),actor:{name:actor.name,role:actor.role},catalog,settings,templates,stats:{...stats,active:active.length,closing},applications,users:users.map(u=>({...u,is_owner:u.email===configuredOwner,branch_ids:permissions.filter(p=>p.admin_id===u.id).map(p=>p.branch_id)})),audit:auditLog,emailConfigured:!!process.env.RESEND_API_KEY&&!!process.env.EMAIL_FROM};
+ return {localTesting:localTesting(),actor:{name:actor.name,role:actor.role},catalog,settings,templates,stats:{...stats,active:active.length,closing},applications,users:users.map(u=>({...u,is_owner:u.email===configuredOwner,branch_ids:permissions.filter(p=>p.admin_id===u.id).map(p=>p.branch_id)})),audit:auditLog,emailConfigured:channelReady("email"),smsConfigured:channelReady("sms")};
 }
 export async function applicationDetail(actor:AdminActor,id:string){
  await assertApplication(actor,id);
