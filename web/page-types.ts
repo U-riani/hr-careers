@@ -10,11 +10,16 @@ export type JobPage = {
   settings: Settings;
 };
 
-export type PageView =
+import type { CandidateProfile, CandidateApplication } from "./candidate-types";
+
+export type PageView = (
   | { kind: "home" | "directory"; catalog: Catalog; initial: SearchFilters; email: string }
   | ({ kind: "vacancy" | "apply" } & JobPage)
   | { kind: "privacy"; settings: Settings }
   | { kind: "receipt"; ref: string; email: string; tracking?: boolean; notificationFailed?: boolean }
   | { kind: "login"; error: string; email: string }
   | { kind: "admin"; initial: Overview }
-  | { kind: "not-found"; email: string };
+  | { kind: "not-found"; email: string }
+  | { kind: "candidate-auth"; mode:"login"|"register"|"reset"; email:string; consentVersion:string; emailReady:boolean }
+  | { kind: "candidate-profile"; email:string; profile:CandidateProfile; applications:CandidateApplication[] }
+) & { candidate?:CandidateProfile|null };
