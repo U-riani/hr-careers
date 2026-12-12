@@ -2,6 +2,7 @@ import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import { SitePage } from "@/web/page";
 import { candidateRegister, candidateLogin, candidateLogout, candidateUpdate, candidateReset, getCandidate, candidateProfile } from "./candidate-accounts";
 import { getCandidateNotificationInbox, updateNotificationPreferences, markCandidateNotifications } from "./candidate-notifications";
+import { workspaceAction } from "./candidate-workspace";
 import { CandidateContext } from "@/web/candidate-context";
 import { candidateCVDownload, getAuthorizedCV, canPreviewCV, type CVScope } from "./candidate-cv";
 import { CVPreviewPage } from "@/web/pages/cv-preview";
@@ -40,11 +41,11 @@ export async function handleRequest(request: Request, template: string, clientIp
   if (pathname === "/cv-preview" && method === "GET") {
     const params=new URL(request.url).searchParams;
     const rawScope=params.get("scope");
-    const scope:CVScope=rawScope==="guest"?"guest":"candidate";
+    const scope:CVScope=rawScope==="guest"?"guest":rawScope==="profile"?"profile":"candidate";
     const reference=params.get("ref")||"";
     let name="",previewable=false,status=200,error:string|undefined;
     try {
-      if(rawScope!=="guest"&&rawScope!=="candidate")throw new AppError(404,"ფაილი ვერ მოიძებნა.");
+      if(rawScope!=="guest"&&rawScope!=="candidate"&&rawScope!=="profile")throw new AppError(404,"ფაილი ვერ მოიძებნა.");
       const file=getAuthorizedCV(request,scope);
       name=file.original_name;
       previewable=canPreviewCV(file);
@@ -69,12 +70,14 @@ export async function handleRequest(request: Request, template: string, clientIp
   }
   if (pathname.startsWith("/api/")) {
     if(method==="GET" && pathname==="/api/guest/cv")return candidateCVDownload(request,"guest");
+    if(method==="GET" && pathname==="/api/profile/cv")return candidateCVDownload(request,"profile");
     if(method==="GET" && pathname==="/api/candidate/cv")return candidateCVDownload(request,"candidate");
     if(method==="POST" && pathname==="/api/candidate/register-code")return requestContactCode(request,clientIp,"candidate-register");
     if(method==="POST" && pathname==="/api/candidate/reset-code")return requestContactCode(request,clientIp,"candidate-reset");
     if(method==="POST" && pathname==="/api/candidate/register")return candidateRegister(request,clientIp);
     if(method==="POST" && pathname==="/api/candidate/login")return candidateLogin(request,clientIp);
     if(method==="POST" && pathname==="/api/candidate/logout")return candidateLogout(request);
+    if(method==="POST" && pathname.startsWith("/api/candidate/workspace/"))return workspaceAction(request,pathname.slice("/api/candidate/workspace/".length));
     if(method==="GET" && pathname==="/api/candidate/notifications")return getCandidateNotificationInbox(request);
     if(method==="POST" && pathname==="/api/candidate/notification-preferences")return updateNotificationPreferences(request);
     if(method==="POST" && pathname==="/api/candidate/notifications/read")return markCandidateNotifications(request);
