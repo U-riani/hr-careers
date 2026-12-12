@@ -5,7 +5,7 @@ import { normalizePhone } from "@/lib/gtex-model";
 import { hashPassword } from "./identity";
 import { checkContact, consumeContact, verificationSchema, type GuestSnapshot } from "./guest-tracking";
 import { rateLimit } from "./rate-limit";
-import type { CandidateProfile, CandidateApplication } from "@/web/candidate-types";
+import { candidateStatus, type CandidateProfile, type CandidateApplication } from "@/web/candidate-types";
 
 const privateHeaders = {"Cache-Control":"private, no-store","X-Robots-Tag":"noindex, nofollow"};
 const seconds=8*60*60;
@@ -31,7 +31,7 @@ export function getCandidate(request:Request) {
 }
 export function candidateProfile(account:CandidateProfile) {return {full_name:account.full_name,email:account.email,phone:account.phone};}
 export function candidateApplications(id:string):CandidateApplication[] {
- return rows<{snapshot:string;status:string}>("SELECT c.snapshot,a.status FROM candidate_account_applications c JOIN applications a ON a.id=c.application_id WHERE c.account_id=? ORDER BY a.applied_at DESC",id).map(row=>({snapshot:JSON.parse(row.snapshot) as GuestSnapshot,status:row.status}));
+ return rows<{snapshot:string;status:string}>("SELECT c.snapshot,a.status FROM candidate_account_applications c JOIN applications a ON a.id=c.application_id WHERE c.account_id=? ORDER BY a.applied_at DESC",id).map(row=>({snapshot:JSON.parse(row.snapshot) as GuestSnapshot,status:candidateStatus(row.status)}));
 }
 function session(request:Request,id:string) {
  const token=randomBytes(32).toString("base64url"),previous=sessionHash(request);
