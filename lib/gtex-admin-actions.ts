@@ -187,6 +187,10 @@ export async function adminAction(actor:AdminActor,action:string,input:unknown):
   const d=parse(z.object({ids:z.array(id).min(1).max(50),status:z.string().max(40),reason:str(500)}),input);await setStatus(actor,d.ids,d.status,d.reason);return {};
  }
  if(action==="application.assign")return assignBranch(actor,input);
+ if(action==="application.recruiter"){
+  requireHR(actor);const d=parse(z.object({id,recruiter_id:nullableId}),input);await assertApplication(actor,d.id);
+  transaction(()=>{if(d.recruiter_id&&!one("SELECT id FROM admin_users WHERE id=? AND active=1 AND role IN ('super','recruiter')",d.recruiter_id))throw new AppError(400,"აირჩიეთ აქტიური რეკრუტერი.");run("UPDATE applications SET recruiter_id=?,updated_at=? WHERE id=?",d.recruiter_id,now(),d.id);auditStatement(actor,"assign","recruiter",d.id,d.recruiter_id||"unassigned")();});return {};
+ }
  if(action==="application.rescore"){
   requireHR(actor);const d=parse(z.object({id}),input),a=await assertApplication(actor,d.id);
   const [questions,saved,application,prefs,cv]=await Promise.all([
