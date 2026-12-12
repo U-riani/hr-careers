@@ -38,12 +38,32 @@ export function normalizePhone(input:string):string|null {
  else if(value.startsWith("00"))value="+"+value.slice(2);
  return /^\+[1-9]\d{7,14}$/.test(value)?value:null;
 }
-export const dateText=(value?:string|null,withTime=false)=> {
+// Compose the displayed Georgian date ourselves: ICU locale data differs across
+// Node.js and browsers. Numeric parts use a fixed calendar, time zone and digits.
+const georgianMonths=["იან.","თებ.","მარ.","აპრ.","მაი.","ივნ.","ივლ.","აგვ.","სექ.","ოქტ.","ნოე.","დეკ."];
+const tbilisiDateParts=new Intl.DateTimeFormat("en-US",{
+ timeZone:"Asia/Tbilisi",calendar:"gregory",numberingSystem:"latn",
+ year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23",
+});
+function displayDate(value:string){
+ // ISO date-only values are calendar dates; zone-less ISO timestamps are UTC,
+ // not the machine's local time. Persisted application timestamps are ISO UTC.
+ const normalized=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(value)?value+"Z":value;
+ const date=new Date(normalized);
+ if(!Number.isFinite(date.getTime()))return null;
+ return Object.fromEntries(tbilisiDateParts.formatToParts(date).map(p=>[p.type,p.value]));
+}
+export const dateText=(value?:string|null,withTime=false)=>{
  if(!value)return "—";
- const d=new Date(value);
- if(Number.isNaN(d.getTime()))return value;
- return new Intl.DateTimeFormat("ka-GE",{timeZone:"Asia/Tbilisi",year:"numeric",month:"short",day:"numeric",...(withTime?{hour:"2-digit",minute:"2-digit"}:{})}).format(d);
+ const p=displayDate(value);
+ if(!p)return value;
+ const date=Number(p.day)+" "+georgianMonths[Number(p.month)-1]+" "+p.year;
+ return withTime?date+", "+p.hour+":"+p.minute:date;
 };
+export function tbilisiDateKey(value:Date){
+ const p=displayDate(value.toISOString());
+ return p?p.year+"-"+p.month+"-"+p.day:"";
+}
 export function locationIncludes(locations:Location[],parentId:string,childId:string|null):boolean {
  if(!childId)return false;
  const seen=new Set<string>();let current:string|null=childId;
