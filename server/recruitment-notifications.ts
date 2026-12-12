@@ -36,7 +36,7 @@ export function enqueueInterviewNotification(applicationId:string,eventId:string
  const event=kind;
  const timestamp=Date.now(),expires=kind==="interview_reminder"?Math.min(timestamp+24*3600_000,new Date(date).getTime()):timestamp+24*3600_000;
  for(const channel of ["sms","email"] as const){
-  if(!(channel==="sms"?access.sms_destination:access.email_destination)||!channelAllowed(applicationId,channel))continue;
+  if(!notificationRule(event,channel).enabled||!(channel==="sms"?access.sms_destination:access.email_destination)||!channelAllowed(applicationId,channel))continue;
   run("INSERT OR IGNORE INTO recruitment_notification_jobs(id,application_id,event_id,public_status,channel,next_attempt_at,expires_at,created_at,updated_at,kind,interview_id,interview_date) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",uid(),applicationId,eventId,candidateStatus(access.status),channel,timestamp,expires,now(),now(),kind,interviewId,date);
  }
 }
