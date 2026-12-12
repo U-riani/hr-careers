@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizePhone,filterVacancies,matchingWorksites,preferredWorksites,calculateScore,csvEscape,formatTemplate,locationIncludes } from "../lib/gtex-model.ts";
+import { normalizePhone,filterVacancies,matchingWorksites,preferredWorksites,calculateScore,csvEscape,formatTemplate,locationIncludes,dateText,tbilisiDateKey } from "../lib/gtex-model.ts";
 const catalog={
  cities:[{id:"t",name:"თბილისი",active:1},{id:"b",name:"ბათუმი",active:1}],
  locations:[{id:"district",city_id:"t",name:"საბურთალო",parent_id:null},{id:"mall",city_id:"t",name:"სითი მოლი",aliases:"City Mall",parent_id:"district"},{id:"east",city_id:"t",name:"ისთ ფოინთი",parent_id:null},{id:"grand",city_id:"b",name:"გრანდ მოლი",parent_id:null}],
@@ -16,3 +16,14 @@ test("any branch at selected location is eligible without specifying a brand",()
 const qs=[{id:"1",prompt:"Experience",type:"yesno",desired:"yes",weight:15,attention:0},{id:"2",prompt:"Available",type:"yesno",desired:"yes",weight:65,attention:1}];
 test("score is deterministic and CV is optional",()=>{assert.equal(calculateScore(qs,{"1":"yes","2":"yes"},true,false).score,95);assert.equal(calculateScore(qs,{"1":"yes","2":"yes"},true,true).score,100);const mismatch=calculateScore(qs,{"1":"yes","2":"no"},true,false);assert.equal(mismatch.flags,1);assert.equal(mismatch.score,30);});
 test("CSV and template escaping",()=>{assert.equal(csvEscape("=1+1"),"'\"'=1+1\"".slice(1));assert.equal(formatTemplate("Hello {name}, {branch}",{name:"N"}),"Hello N, ");});
+
+test("Georgian dates are deterministic with Tbilisi time and explicit calendar formatting",()=>{
+ assert.equal(dateText("2026-12-12T10:00:00Z"),"12 დეკ. 2026");
+ assert.equal(dateText("2026-12-12T10:00:00Z",true),"12 დეკ. 2026, 14:00");
+ assert.equal(dateText("2026-12-11T20:00:00Z",true),"12 დეკ. 2026, 00:00");
+ assert.equal(dateText("2026-12-12"),"12 დეკ. 2026");
+ assert.equal(dateText("2026-12-12T10:00:00",true),"12 დეკ. 2026, 14:00");
+ assert.equal(dateText(null),"—");
+ assert.equal(dateText("invalid"),"invalid");
+ assert.equal(tbilisiDateKey(new Date("2026-12-31T21:30:00Z")),"2027-01-01");
+});
