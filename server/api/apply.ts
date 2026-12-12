@@ -4,9 +4,10 @@ import { ensureSeed } from "@/lib/gtex-seed";
 import { calculateScore, normalizePhone, preferredWorksites, type Question } from "@/lib/gtex-model";
 import { allowTestApplication, allowTestRateLimitBypass } from "@/server/local-testing";
 import { getCandidate } from "@/server/candidate-accounts";
+import { enqueueTrackingNotification, processTrackingNotification } from "@/server/tracking-notification-queue";
 import { rateLimit } from "@/server/rate-limit";
 import { guestTrackingEnabled, trackingOrigin } from "@/server/notifications";
-import { verificationSchema, checkContact, consumeContact, sendTrackingLink, type GuestSnapshot } from "@/server/guest-tracking";
+import { verificationSchema, checkContact, consumeContact, type GuestSnapshot } from "@/server/guest-tracking";
 
 const nullableID=z.string().max(100).nullable();
 const schema=z.object({
@@ -79,6 +80,7 @@ export async function POST(request: Request, clientIp: string | undefined) {
     const upload = form?.get("cv");
     const cv = upload instanceof File && upload.size > 0 ? await validateCV(upload) : null;
     let createdId = "";
+    const notificationJobs:string[]=[];
     const response = transaction(() => {
       const existing = getReceipt(data.token, data.vacancy_id, phone);
       if (existing) return Response.json(existing, { headers: noStore });
@@ -180,15 +182,14 @@ export async function POST(request: Request, clientIp: string | undefined) {
         if (smsTo && data.sms_proof) consumeContact(data.sms_proof);
         if (emailTo && data.email_proof) consumeContact(data.email_proof);
         run("INSERT INTO guest_application_access(application_id,snapshot,sms_destination,email_destination) VALUES (?,?,?,?)",id,JSON.stringify(snapshot),smsTo,emailTo);
+        if(smsTo) notificationJobs.push(enqueueTrackingNotification(id,"sms"));
+        if(emailTo) notificationJobs.push(enqueueTrackingNotification(id,"email"));
         createdId=id;
       }
       return Response.json({ reference }, { status: 201, headers: noStore });
     });
     if (createdId) {
-      const delivery = await Promise.allSettled([
-        ...(smsTo ? [sendTrackingLink(createdId,"sms",smsTo)] : []),
-        ...(emailTo ? [sendTrackingLink(createdId,"email",emailTo)] : []),
-      ]);
+      const delivery = await Promise.allSettled(notificationJobs.map(processTrackingNotification));
       const reference = (await response.json() as {reference:string}).reference;
       return Response.json({reference, notificationFailed:delivery.some(r=>r.status==="rejected"||!r.value)}, {status:201,headers:noStore});
     }
