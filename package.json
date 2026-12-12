@@ -12,6 +12,9 @@
     "start": "node --env-file-if-exists=.env scripts/start.mjs",
     "check": "tsc --noEmit",
     "test": "node --test tests/gtex-model.test.mjs",
+    "test:smoke": "node tests/production-smoke.mjs",
+    "verify": "npm run check && npm test && npm run build && npm run test:smoke",
+    "db:backup": "node --env-file-if-exists=.env scripts/backup.mjs",
     "admin:password": "node --env-file-if-exists=.env scripts/admin-password.mjs",
     "db:import": "node --env-file-if-exists=.env scripts/import-d1.mjs",
     "db:retention": "node --env-file-if-exists=.env scripts/retention.mjs"
