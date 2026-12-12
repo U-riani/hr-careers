@@ -25,30 +25,31 @@ function enabled() { if (!guestTrackingEnabled()) throw new AppError(404, "ს�
 export const verificationSchema = z.object({ id: z.string().uuid(), code: z.string().regex(/^\d{6}$/) });
 export type Verification = z.infer<typeof verificationSchema>;
 
-export async function requestContactCode(request: Request, ip?: string) {
+export async function requestContactCode(request: Request, ip?: string, purpose: "application"|"candidate-register"|"candidate-reset" = "application") {
   try {
-    enabled(); sameOrigin(request); trackingOrigin(); secret();
+    if(purpose==="application") enabled(); sameOrigin(request); if(purpose==="application") trackingOrigin(); secret();
     const parsed = z.object({ channel: channelSchema, destination: z.string().max(200) }).safeParse(await request.json().catch(() => null));
     if (!parsed.success) throw new AppError(400, "შეამოწმეთ საკონტაქტო ინფორმაცია.");
     const { channel } = parsed.data, to = destination(channel, parsed.data.destination);
+    if(purpose!=="application"&&channel!=="email")throw new AppError(400,"ელფოსტა სავალდებულოა.");
     if (!channelReady(channel)) throw new AppError(503, "არჩეული არხი ჯერ მიუწვდომელია.");
     rateLimit("guest-code-destination:" + channel + ":" + to, 4);
     rateLimit("guest-code-global", 200);
     if (ip) rateLimit("guest-code-ip:" + ip, 12);
     const id = uid(), code = String(randomInt(0, 1000000)).padStart(6, "0");
     run("DELETE FROM guest_contact_challenges WHERE expires_at<=?", Date.now());
-    run("INSERT INTO guest_contact_challenges(id,channel,destination,code_hash,expires_at) VALUES (?,?,?,?,?)", id, channel, to, codeHash(id, code), Date.now()+10*60_000);
-    try { await sendNotification(channel, to, "GTEX — დადასტურების კოდი", "GTEX: დადასტურების კოდი " + code + ". მოქმედებს 10 წუთი."); }
+    run("INSERT INTO guest_contact_challenges(id,channel,destination,code_hash,expires_at,purpose) VALUES (?,?,?,?,?,?)", id, channel, to, codeHash(id, code), Date.now()+10*60_000,purpose);
+    try { await sendNotification(channel, to, "GTEX — დადასტურების კოდი", (purpose==="candidate-reset"?"GTEX: პაროლის აღდგენის კოდი ":purpose==="candidate-register"?"GTEX: რეგისტრაციის კოდი ":"GTEX: დადასტურების კოდი ") + code + ". მოქმედებს 10 წუთი."); }
     catch { run("DELETE FROM guest_contact_challenges WHERE id=?", id); throw new AppError(502, "კოდი ვერ გაიგზავნა. სცადეთ მოგვიანებით."); }
     return Response.json({ id }, { headers: noStore });
   } catch (error) { return errorResponse(error); }
 }
 
-export function checkContact(channel: NotificationChannel, raw: string, proof?: Verification) {
+export function checkContact(channel: NotificationChannel, raw: string, proof?: Verification, purpose: "application"|"candidate-register"|"candidate-reset" = "application") {
   const to = destination(channel, raw);
   if (!proof) throw new AppError(400, "დაადასტურეთ არჩეული საკონტაქტო არხი.");
   rateLimit("guest-verify:" + proof.id, 5);
-  const row = one<{ code_hash: string }>("SELECT code_hash FROM guest_contact_challenges WHERE id=? AND channel=? AND destination=? AND expires_at>? AND consumed=0", proof.id, channel, to, Date.now());
+  const row = one<{ code_hash: string }>("SELECT code_hash FROM guest_contact_challenges WHERE id=? AND channel=? AND destination=? AND expires_at>? AND consumed=0 AND purpose=?", proof.id, channel, to, Date.now(),purpose);
   if (!row || !timingSafeEqual(Buffer.from(row.code_hash,"hex"),Buffer.from(codeHash(proof.id,proof.code),"hex"))) throw new AppError(400, "დადასტურების კოდი არასწორია ან ვადა ამოიწურა.");
   return to;
 }
