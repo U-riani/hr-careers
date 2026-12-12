@@ -103,17 +103,38 @@ export async function recoverGuestLink(request: Request, ip?: string) {
     const form = await request.formData().catch(()=>null);
     const channel = channelSchema.safeParse(form?.get("channel"));
     const ref = String(form?.get("reference")||"").trim().toUpperCase();
-    if (!channel.success || !/^GTX-[A-F0-9]{10}$/.test(ref)) return redirect("/track?requested=1");
-    let to: string; try { to = destination(channel.data,String(form?.get("destination")||"")); } catch { return redirect("/track?requested=1"); }
-    if(!allowTestRateLimitBypass(request,channel.data,to,ip)) {
-      if (ip) rateLimit("guest-recover-ip:"+ip,15);
-      rateLimit("guest-recover-destination:"+to,4); rateLimit("guest-recover-global",200);
+    if (!channel.success || !/^GTX-[A-F0-9]{10}$/.test(ref)) return redirect("/track?recovery=invalid-reference");
+    let to: string; try { to = destination(channel.data,String(form?.get("destination")||"")); } catch { return redirect("/track?recovery=invalid-contact"); }
+    // Detailed match and delivery results are restricted to configured local test contacts.
+    const test=allowTestRateLimitBypass(request,channel.data,to,ip);
+    const result=(status:string)=>redirect("/track?recovery="+(test?status:"requested"));
+    if(!test) {
+      try {
+        if (ip) rateLimit("guest-recover-ip:"+ip,15);
+        rateLimit("guest-recover-destination:"+to,4); rateLimit("guest-recover-global",200);
+      } catch(error) {
+        if(error instanceof AppError&&error.status===429)return redirect("/track?recovery=limited");
+        throw error;
+      }
     }
-    const row=one<{application_id:string;sms_destination:string;email_destination:string}>("SELECT g.application_id,g.sms_destination,g.email_destination FROM guest_application_access g JOIN applications a ON a.id=g.application_id WHERE a.reference=?",ref);
-    if (row && to===(channel.data==="sms"?row.sms_destination:row.email_destination)) {
-      try { await sendTrackingLink(row.application_id,channel.data,to); } catch { /* generic response */ }
+    // Configuration errors are independent of whether an application exists.
+    if(!channelReady(channel.data))return redirect("/track?recovery=unavailable");
+    try { trackingOrigin(); } catch { return redirect("/track?recovery=unavailable"); }
+    const row=one<{application_id:string;sms_destination:string;email_destination:string;is_test:number}>("SELECT g.application_id,g.sms_destination,g.email_destination,a.is_test FROM guest_application_access g JOIN applications a ON a.id=g.application_id WHERE a.reference=?",ref);
+    if(!row||(!process.argv.includes("--dev")&&row.is_test===1)||to!==(channel.data==="sms"?row.sms_destination:row.email_destination)){
+      if(test)console.info("GTEX tracking recovery",{channel:channel.data,outcome:"no-verified-match"});
+      return result("mismatch");
     }
-    return redirect("/track?requested=1");
+    try {
+      const sent=await sendTrackingLink(row.application_id,channel.data,to);
+      const active=one("SELECT id FROM tracking_notification_jobs WHERE application_id=? AND channel=? AND status IN ('queued','sending')",row.application_id,channel.data);
+      const outcome=sent?"accepted":active?"pending":"failed";
+      if(test)console.info("GTEX tracking recovery",{channel:channel.data,outcome});
+      return result(outcome);
+    } catch {
+      console.warn("GTEX tracking recovery failed",{channel:channel.data});
+      return result("failed");
+    }
   } catch(error) { return errorResponse(error); }
 }
 export type GuestSnapshot = { reference:string; vacancy:string; full_name:string; phone:string; email:string; applied_at:string; comment:string; linkedin:string; source:string; preferences:{city_name:string;location_name:string;branch_name:string}[]; answers:{prompt:string;answer:string}[]; cv:string };
