@@ -3,7 +3,7 @@ import { useEffect,useRef,type ReactNode,type FormEvent } from "react";
 import { X,Plus,AlertCircle,CheckCircle2,Loader2 } from "lucide-react";
 import { type Catalog,type Application,type Template,type Settings } from "@/lib/gtex-model";
 export type RowCount={name:string;count:number};
-export type AdminStats={summary:Record<string,number>;pipeline:RowCount[];city:RowCount[];locations:RowCount[];branches:RowCount[];brands:RowCount[];sources:RowCount[];vacancies:RowCount[];interview:{planned:number;invited:number;interviewed:number};firstContact:number|null;fillDays:number|null;active:number;closing:number};
+export type AdminStats={milestones:RowCount[];hires:number;timeToHire:number|null;attendance:{completed:number;no_show:number;cancelled:number};fulfillment:{name:string;openings:number|null;hired:number}[];deliveries:RowCount[];summary:Record<string,number>;pipeline:RowCount[];city:RowCount[];locations:RowCount[];branches:RowCount[];brands:RowCount[];sources:RowCount[];vacancies:RowCount[];interview:{planned:number;invited:number;interviewed:number};firstContact:number|null;fillDays:number|null;active:number;closing:number};
 export type AppList={items:Application[];total:number;offset:number;limit:number};
 export type Overview={actor:{name:string;role:string};catalog:Catalog;settings:Settings;templates:Template[];stats:AdminStats;applications:AppList;users:AdminUser[];audit:Record<string,unknown>[];emailConfigured:boolean;smsConfigured?:boolean;recruitmentNotificationsEnabled?:boolean;localTesting?:boolean};
 export type AdminUser={id:string;email:string;name:string;role:string;active:number;linked:number;is_owner:boolean;branch_ids:string[]};
