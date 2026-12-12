@@ -31,7 +31,11 @@ export function getCandidate(request:Request) {
 }
 export function candidateProfile(account:CandidateProfile) {return {full_name:account.full_name,email:account.email,phone:account.phone};}
 export function candidateApplications(id:string):CandidateApplication[] {
- return rows<{snapshot:string;status:string}>("SELECT c.snapshot,a.status FROM candidate_account_applications c JOIN applications a ON a.id=c.application_id WHERE c.account_id=? ORDER BY a.applied_at DESC",id).map(row=>({snapshot:JSON.parse(row.snapshot) as GuestSnapshot,status:candidateStatus(row.status)}));
+ return rows<{id:string;snapshot:string;status:string}>("SELECT a.id,c.snapshot,a.status FROM candidate_account_applications c JOIN applications a ON a.id=c.application_id WHERE c.account_id=? ORDER BY a.applied_at DESC",id).map(row=>{
+ const timeline=rows<{to_status:string;created_at:string}>("SELECT to_status,created_at FROM application_status_history WHERE application_id=? ORDER BY created_at,rowid",row.id).map(h=>({status:candidateStatus(h.to_status),at:h.created_at})).filter((h,i,all)=>i===0||all[i-1].status!==h.status);
+ const interviews=rows<{date_time:string;location:string;status:string}>("SELECT date_time,location,status FROM interviews WHERE application_id=? AND status IN ('planned','cancelled') ORDER BY date_time",row.id);
+ return {snapshot:JSON.parse(row.snapshot) as GuestSnapshot,status:candidateStatus(row.status),timeline,interviews,canWithdraw:!["hired","rejected","withdrawn"].includes(row.status)};
+ });
 }
 function session(request:Request,id:string) {
  const token=randomBytes(32).toString("base64url"),previous=sessionHash(request);
