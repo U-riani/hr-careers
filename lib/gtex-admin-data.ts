@@ -4,11 +4,12 @@ import { scope,assertApplication,audit,requireSuper } from "./gtex-auth";
 import { type AdminActor,type Application,type Catalog,type Template,type Preference,prettyPreference,label,PIPELINE,SOURCES,csvEscape } from "./gtex-model";
 
 type RawApplication=Omit<Application,"preferences">&{preferences_json:string};
+const localTesting=()=>process.argv.includes("--dev") && ["127.0.0.1","localhost","::1"].includes(process.env.HOST||"127.0.0.1") && !process.env.PUBLIC_ORIGIN && !process.env.TRUSTED_PROXY_IPS;
 const appColumns="a.id,a.reference,a.is_test,a.candidate_id,a.vacancy_id,v.title AS vacancy_title,a.full_name,a.phone,a.email,a.status,a.score,a.score_json,a.source,a.comment,a.linkedin,a.assigned_branch_id,a.favorite,a.rating,a.consent_version,a.applied_at,a.updated_at, CASE WHEN EXISTS(SELECT 1 FROM candidate_files f WHERE f.application_id=a.id) THEN 1 ELSE 0 END AS has_cv, (SELECT MAX(sent_at) FROM communications c WHERE c.application_id=a.id AND c.status='sent') AS last_contact, (SELECT answer FROM application_answers aa WHERE aa.application_id=a.id AND aa.prompt LIKE '%გამოცდილება%' LIMIT 1) AS experience, (SELECT json_group_array(json_object('city_id',p.city_id,'location_id',p.location_id,'preferred_branch_id',p.preferred_branch_id,'city_name',p.city_name,'location_name',p.location_name,'branch_name',p.branch_name)) FROM application_location_preferences p WHERE p.application_id=a.id) AS preferences_json";
 function shapeApp(a:RawApplication):Application{const {preferences_json,...app}=a;let preferences:Preference[]=[];try{preferences=JSON.parse(preferences_json||"[]")}catch{}return {...app,preferences};}
 function buildWhere(actor:AdminActor,params:URLSearchParams,exportAll=false){
  const s=scope(actor),parts=[s.sql],args:unknown[]=[...s.args];const get=(k:string)=>params.get(k)?.trim()||"";
- if(exportAll||!process.argv.includes("--dev")){parts.push("a.is_test=0");if(get("test")==="yes")parts.push("1=0");}
+ if(exportAll||!localTesting()){parts.push("a.is_test=0");if(get("test")==="yes")parts.push("1=0");}
  else if(get("test")==="yes")parts.push("a.is_test=1");
  else if(get("test")==="no")parts.push("a.is_test=0");
  const keyword=get("q");if(keyword){parts.push("(a.full_name LIKE ? OR a.phone LIKE ? OR a.reference LIKE ?)");args.push("%"+keyword.slice(0,100)+"%","%"+keyword.slice(0,100)+"%","%"+keyword.slice(0,100)+"%");}
@@ -58,7 +59,7 @@ export async function reports(actor:AdminActor){
 }
 export async function overview(actor:AdminActor){
  const [catalog,settings,templates,stats,applications,users,permissions,auditLog]=await Promise.all([
-  visibleCatalog(actor),getSettings(),rows<Template>("SELECT * FROM message_templates ORDER BY channel,name"),reports(actor),listApplications(actor,new URLSearchParams()),
+  visibleCatalog(actor),getSettings(),rows<Template>("SELECT * FROM message_templates ORDER BY channel,name"),reports(actor),listApplications(actor,new URLSearchParams({test:"no"})),
   actor.role==="super"?rows<{id:string;email:string;name:string;role:string;active:number;created_at:string;linked:number}>("SELECT id,email,name,role,active,created_at,EXISTS(SELECT 1 FROM node_credentials c WHERE c.admin_id=admin_users.id) linked FROM admin_users ORDER BY role,email"):[],
   actor.role==="super"?rows<{admin_id:string;branch_id:string}>("SELECT admin_id,branch_id FROM admin_permissions"):[],
   actor.role==="super"?rows<Record<string,unknown>>("SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 100"):[],
@@ -66,7 +67,7 @@ export async function overview(actor:AdminActor){
  const publicCatalog=await getCatalog(true),active=actor.role==="branch"?publicCatalog.vacancies.filter(v=>v.worksites.some(w=>w.branch_id&&actor.branchIds.includes(w.branch_id))):publicCatalog.vacancies;
  const closing=active.filter(v=>v.closes_at&&v.closes_at<=new Date(Date.now()+7*86400_000).toISOString()).length;
  const configuredOwner=ownerEmail();
- return {localTesting:process.argv.includes("--dev"),actor:{name:actor.name,role:actor.role},catalog,settings,templates,stats:{...stats,active:active.length,closing},applications,users:users.map(u=>({...u,is_owner:u.email===configuredOwner,branch_ids:permissions.filter(p=>p.admin_id===u.id).map(p=>p.branch_id)})),audit:auditLog,emailConfigured:!!process.env.RESEND_API_KEY&&!!process.env.EMAIL_FROM};
+ return {localTesting:localTesting(),actor:{name:actor.name,role:actor.role},catalog,settings,templates,stats:{...stats,active:active.length,closing},applications,users:users.map(u=>({...u,is_owner:u.email===configuredOwner,branch_ids:permissions.filter(p=>p.admin_id===u.id).map(p=>p.branch_id)})),audit:auditLog,emailConfigured:!!process.env.RESEND_API_KEY&&!!process.env.EMAIL_FROM};
 }
 export async function applicationDetail(actor:AdminActor,id:string){
  await assertApplication(actor,id);
@@ -104,6 +105,7 @@ export async function cvDownload(actor:AdminActor,id:string){
 }
 export async function retentionPreview(actor:AdminActor){
  requireSuper(actor);const s=await getSettings(),days=Math.max(30,Math.min(3650,Number(s.retention_days)||365)),cutoff=new Date(Date.now()-days*86400_000).toISOString();
- const [count,sample]=await Promise.all([one<{count:number}>("SELECT COUNT(*) count FROM applications WHERE applied_at<?",cutoff),rows("SELECT reference,applied_at FROM applications WHERE applied_at<? ORDER BY applied_at LIMIT 50",cutoff)]);
+ const condition=localTesting()?"":" AND is_test=0";
+ const [count,sample]=await Promise.all([one<{count:number}>("SELECT COUNT(*) count FROM applications WHERE applied_at<?"+condition,cutoff),rows("SELECT reference,applied_at FROM applications WHERE applied_at<?"+condition+" ORDER BY applied_at LIMIT 50",cutoff)]);
  return {days,cutoff,total:count?.count||0,sample,automatic:s.retention_auto==="1"};
 }
