@@ -5,7 +5,7 @@ export type NotificationChannel = "sms" | "email";
 export const guestTrackingEnabled = () => process.env.GTEX_GUEST_TRACKING_ENABLED === "true";
 export function channelReady(channel: NotificationChannel) {
   return channel === "sms"
-    ? Boolean(process.env.GOSMS_API_KEY && process.env.GOSMS_SENDER)
+    ? Boolean(process.env.GOSMS_API_KEY?.trim() && process.env.GOSMS_SENDER?.trim())
     : Boolean(process.env.GMAIL_USER?.trim() && process.env.GMAIL_PASS?.replace(/\s/g, ""));
 }
 export function trackingOrigin() {
@@ -23,11 +23,15 @@ export async function sendNotification(channel: NotificationChannel, to: string,
     if (!/^\+9955\d{8}$/.test(to)) throw new Error("Invalid SMS destination");
     const response = await fetch("https://api.gosms.ge/api/sendsms", {
       method: "POST", signal: AbortSignal.timeout(12000),
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ api_key: process.env.GOSMS_API_KEY, from: process.env.GOSMS_SENDER, to: to.slice(1), text }),
+      body: new URLSearchParams({ api_key: process.env.GOSMS_API_KEY!.trim(), from: process.env.GOSMS_SENDER!.trim(), to: to.slice(1), text }),
     });
-    const result = await response.json() as { success?: boolean; messageId?: number };
-    if (!response.ok || result.success !== true || !result.messageId) throw new Error("SMS provider rejected");
+    const result = await response.json().catch(()=>null) as { success?: boolean; messageId?: number|string; errorCode?: number|string } | null;
+    if (!response.ok || result?.success !== true || !result.messageId) {
+      const code=Number(result?.errorCode);
+      console.warn("GoSMS send failed", {httpStatus:response.status,errorCode:Number.isInteger(code)&&code>=100&&code<=113?code:"unknown"});
+      throw new Error("SMS provider rejected");
+    }
+    console.info("GoSMS accepted message", {messageId:String(result.messageId)});
     return String(result.messageId);
   }
   const from = process.env.GMAIL_USER!.trim();
