@@ -6,7 +6,7 @@ import { candidateStatus } from "@/web/candidate-types";
 export const recruitmentNotificationsEnabled=()=>process.env.GTEX_RECRUITMENT_NOTIFICATIONS_ENABLED==="true"&&guestTrackingEnabled();
 const local=()=>process.argv.includes("--dev")&&["127.0.0.1","localhost","::1"].includes(process.env.HOST||"127.0.0.1")&&!process.env.PUBLIC_ORIGIN&&!process.env.TRUSTED_PROXY_IPS;
 const allowed=new Set(["review","shortlist","invite_pending","reserve","invited","interview","offer","hired","rejected","withdrawn"]);
-type Job={id:string;application_id:string;channel:NotificationChannel;attempts:number;public_status:string;reference:string;application_status:string;sms_destination:string;email_destination:string;is_test:number};
+type Job={kind:string;interview_id:string|null;interview_date:string|null;id:string;application_id:string;channel:NotificationChannel;attempts:number;public_status:string;reference:string;application_status:string;sms_destination:string;email_destination:string;is_test:number};
 
 // Executed within the same transaction as the status history write.
 export function enqueueRecruitmentStatus(applicationId:string,eventId:string,previous:string,next:string){
@@ -16,7 +16,7 @@ export function enqueueRecruitmentStatus(applicationId:string,eventId:string,pre
  if(!application||(!local()&&application.is_test===1))return;
  recordCandidateNotification(applicationId,eventId,publicStatus);
  if(!recruitmentNotificationsEnabled())return;
- run("UPDATE recruitment_notification_jobs SET status='cancelled',updated_at=? WHERE application_id=? AND status='queued'",now(),applicationId);
+ run("UPDATE recruitment_notification_jobs SET status='cancelled',updated_at=? WHERE application_id=? AND status='queued' AND (kind='status' OR ? IN ('hired','rejected','withdrawn'))",now(),applicationId,next);
  if(!allowed.has(next))return;
  const access=one<{sms_destination:string;email_destination:string;is_test:number}>("SELECT g.sms_destination,g.email_destination,a.is_test FROM guest_application_access g JOIN applications a ON a.id=g.application_id WHERE g.application_id=?",applicationId);
  if(!access||(!local()&&access.is_test===1))return;
@@ -27,6 +27,16 @@ export function enqueueRecruitmentStatus(applicationId:string,eventId:string,pre
  }
 }
 
+export function enqueueInterviewNotification(applicationId:string,eventId:string,interviewId:string,date:string,kind:"interview_update"|"interview_cancelled"|"interview_reminder"){
+ if(!recruitmentNotificationsEnabled())return;
+ const access=one<{sms_destination:string;email_destination:string;is_test:number;status:string}>("SELECT g.sms_destination,g.email_destination,a.is_test,a.status FROM guest_application_access g JOIN applications a ON a.id=g.application_id WHERE g.application_id=?",applicationId);
+ if(!access||(!local()&&access.is_test===1))return;
+ const timestamp=Date.now(),expires=kind==="interview_reminder"?Math.min(timestamp+24*3600_000,new Date(date).getTime()):timestamp+24*3600_000;
+ for(const channel of ["sms","email"] as const){
+  if(!(channel==="sms"?access.sms_destination:access.email_destination)||!channelAllowed(applicationId,channel))continue;
+  run("INSERT OR IGNORE INTO recruitment_notification_jobs(id,application_id,event_id,public_status,channel,next_attempt_at,expires_at,created_at,updated_at,kind,interview_id,interview_date) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",uid(),applicationId,eventId,candidateStatus(access.status),channel,timestamp,expires,now(),now(),kind,interviewId,date);
+ }
+}
 function channelAllowed(applicationId:string,channel:NotificationChannel){
  const prefs=one<{notify_email:number;notify_sms:number}>("SELECT a.notify_email,a.notify_sms FROM candidate_accounts a JOIN candidate_account_applications c ON c.account_id=a.id WHERE c.application_id=?",applicationId);
  return !prefs||(channel==="sms"?prefs.notify_sms:prefs.notify_email)===1;
@@ -48,7 +58,9 @@ export async function processRecruitmentNotifications(){
    const job=transaction(()=>{
     const row=one<Job>("SELECT j.*,a.reference,a.status AS application_status,a.is_test,g.sms_destination,g.email_destination FROM recruitment_notification_jobs j JOIN applications a ON a.id=j.application_id JOIN guest_application_access g ON g.application_id=j.application_id WHERE j.id=? AND j.status='queued' AND j.next_attempt_at<=? AND j.expires_at>? AND j.attempts<3",id,Date.now(),Date.now());
     if(!row||(!local()&&row.is_test===1))return null;
-    if(!channelAllowed(row.application_id,row.channel)||candidateStatus(row.application_status)!==row.public_status){run("UPDATE recruitment_notification_jobs SET status='cancelled',updated_at=? WHERE id=?",now(),id);return null;}
+    const interview=row.interview_id?one<{date_time:string;status:string;candidate_response:string}>("SELECT date_time,status,candidate_response FROM interviews WHERE id=? AND application_id=?",row.interview_id,row.application_id):null;
+    const relevant=row.kind==="status"?candidateStatus(row.application_status)===row.public_status:!!interview&&interview.date_time===row.interview_date&&(row.kind==="interview_cancelled"?interview.status==="cancelled":interview.status==="planned"&&new Date(interview.date_time).getTime()>Date.now()&&!["hired","rejected","withdrawn"].includes(row.application_status)&&(row.kind!=="interview_reminder"||interview.candidate_response!=="declined"));
+    if(!channelAllowed(row.application_id,row.channel)||!relevant){run("UPDATE recruitment_notification_jobs SET status='cancelled',updated_at=? WHERE id=?",now(),id);return null;}
     run("UPDATE recruitment_notification_jobs SET status='sending',attempts=attempts+1,claim_id=?,lease_until=?,updated_at=? WHERE id=?",claim,Date.now()+5*60_000,now(),id);
     return {...row,attempts:row.attempts+1};
    });
@@ -57,7 +69,8 @@ export async function processRecruitmentNotifications(){
     const to=job.channel==="sms"?job.sms_destination:job.email_destination;
     if(!to)throw new Error("Missing verified channel");
     // Do not disclose a decision, internal notes or scores in a notification.
-    const message="GTEX: თქვენი განაცხადის "+job.reference+" სტატუსი განახლდა. დეტალებისთვის მოითხოვეთ ახალი ბმული: "+trackingOrigin()+"/track";
+    const eventText=job.kind==="interview_reminder"?"გასაუბრების შეხსენება.":job.kind==="interview_cancelled"?"გასაუბრება გაუქმებულია.":job.kind==="interview_update"?"გასაუბრების ინფორმაცია განახლდა.":"სტატუსი განახლდა.";
+    const message="GTEX: განაცხადი "+job.reference+" — "+eventText+" დეტალებისთვის მოითხოვეთ ახალი ბმული: "+trackingOrigin()+"/track";
     const provider=await sendNotification(job.channel,to,"GTEX — განაცხადის განახლება",message);
     run("UPDATE recruitment_notification_jobs SET status='sent',provider_id=?,claim_id=NULL,lease_until=NULL,updated_at=? WHERE id=? AND claim_id=?",provider,now(),id,claim);
    }catch{
