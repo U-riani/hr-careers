@@ -12,7 +12,7 @@ const email = "smoke-owner@example.test";
 const password = "Synthetic-test-password-2026!";
 const env = { ...process.env, HOST: "127.0.0.1", PUBLIC_ORIGIN: "", TRUSTED_PROXY_IPS: "",
   GTEX_DATA_DIR: dataDir, GTEX_OWNER_EMAIL: email, GTEX_OWNER_NAME: "Smoke Test",
-  RESEND_API_KEY: "", EMAIL_FROM: "", GTEX_GUEST_TRACKING_ENABLED: "false", GOSMS_API_KEY: "", GMAIL_REFRESH_TOKEN: "" };
+  RESEND_API_KEY: "", EMAIL_FROM: "", GTEX_GUEST_TRACKING_ENABLED: "false", GOSMS_API_KEY: "", GMAIL_USER: "", GMAIL_PASS: "" };
 const node = process.execPath;
 const dev = process.argv.includes("--dev");
 const guest = process.argv.includes("--guest");
@@ -35,7 +35,7 @@ try {
   const port = await freePort();
   const base = "http://127.0.0.1:" + port;
   env.PORT = String(port);
-  if(guest) Object.assign(env,{GTEX_GUEST_TRACKING_ENABLED:"true",GTEX_TRACKING_ORIGIN:base,GTEX_VERIFICATION_SECRET:"a".repeat(64),GTEX_TEST_INBOX:join(dataDir,"inbox.jsonl"),GOSMS_API_KEY:"synthetic-test-key",GOSMS_SENDER:"TEST",GMAIL_ADDRESS:"sender@example.test",GMAIL_CLIENT_ID:"synthetic",GMAIL_CLIENT_SECRET:"synthetic",GMAIL_REFRESH_TOKEN:"synthetic-test-token"});
+  if(guest) Object.assign(env,{GTEX_GUEST_TRACKING_ENABLED:"true",GTEX_TRACKING_ORIGIN:base,GTEX_VERIFICATION_SECRET:"a".repeat(64),GTEX_TEST_INBOX:join(dataDir,"inbox.jsonl"),GOSMS_API_KEY:"synthetic-test-key",GOSMS_SENDER:"TEST",GMAIL_USER:"sender@example.test",GMAIL_PASS:"synthetic-test-password"});
   execFileSync(node, [envFlag, "scripts/admin-password.mjs", email], {
     env, input: password + "\n", stdio: ["pipe", "pipe", "pipe"], timeout: 30000,
   });
