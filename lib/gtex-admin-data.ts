@@ -124,5 +124,5 @@ export async function interviewSchedule(actor:AdminActor,params:URLSearchParams)
  const s=scope(actor),status=params.get("status")||"";
  const where=["("+s.sql+")","i.date_time>=?","i.date_time<?"],args:unknown[]=[...s.args,from.toISOString(),new Date(+end+86400_000).toISOString()];
  if(status){if(!["planned","completed","cancelled","no_show"].includes(status))throw new AppError(400,"არასწორი სტატუსი.");where.push("i.status=?");args.push(status);}
- return rows("SELECT i.id,i.application_id,i.date_time,i.location,i.interviewer,i.status,a.reference,a.full_name,a.is_test,v.title AS vacancy_title FROM interviews i JOIN applications a ON a.id=i.application_id JOIN vacancies v ON v.id=a.vacancy_id WHERE "+where.join(" AND ")+" ORDER BY i.date_time,i.id LIMIT 1000",...args);
+ return rows("SELECT i.id,i.application_id,i.date_time,i.location,i.interviewer,i.status,i.candidate_response,a.reference,a.full_name,a.is_test,v.title AS vacancy_title FROM interviews i JOIN applications a ON a.id=i.application_id JOIN vacancies v ON v.id=a.vacancy_id WHERE "+where.join(" AND ")+" ORDER BY i.date_time,i.id LIMIT 1000",...args);
 }
