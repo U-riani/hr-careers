@@ -1,3 +1,4 @@
+import { getCandidate, candidateProfile, candidateApplications } from "./candidate-accounts";
 import { getAdmin } from "@/lib/gtex-auth";
 import { guestTrackingEnabled, channelReady } from "./notifications";
 import { overview } from "@/lib/gtex-admin-data";
@@ -20,6 +21,13 @@ type Page = {
 const filterKeys = ["city", "location", "brand", "branch", "category", "employment", "schedule", "contract", "keyword", "sort"] as const;
 
 export async function loadPage(request: Request): Promise<Page> {
+  const account=getCandidate(request);
+  const page=await loadPageContent(request,account);
+  if(account&&page.view.kind!=="admin"&&page.view.kind!=="login"){page.view.candidate=candidateProfile(account);page.private=true;}
+  return page;
+}
+
+async function loadPageContent(request: Request,account:ReturnType<typeof getCandidate>): Promise<Page> {
   const url = new URL(request.url);
   const pathname = url.pathname.replace(/\/+$/, "") || "/";
   const settings = getSettings();
@@ -31,6 +39,11 @@ export async function loadPage(request: Request): Promise<Page> {
   };
   const notFound: Page = { status: 404, title: "გვერდი ვერ მოიძებნა | GTEX", view: { kind: "not-found", email } };
 
+  if(pathname==="/profile"||pathname==="/profile/applications"||pathname==="/login"||pathname==="/register"||pathname==="/forgot-password"){
+    if(account&&pathname!=="/forgot-password")return {status:200,title:"ჩემი პროფილი | GTEX",private:true,view:{kind:"candidate-profile",email,profile:candidateProfile(account),applications:candidateApplications(account.id)}};
+    const mode=pathname==="/register"?"register":pathname==="/forgot-password"?"reset":"login";
+    return {status:200,title:"კანდიდატის სივრცე | GTEX",private:true,view:{kind:"candidate-auth",mode,email,consentVersion:settings.privacy_version,emailReady:channelReady("email")}};
+  }
   if (pathname === "/" || pathname === "/vacancies") {
     const initial: SearchFilters = {};
     for (const key of filterKeys) initial[key] = param(key);
