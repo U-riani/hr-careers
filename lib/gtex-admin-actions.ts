@@ -1,4 +1,5 @@
 import { ownerEmail } from "@/server/identity";
+import { saveNotificationRules,assertTemplateRuleCompatibility } from "@/server/notification-rules";
 import { updateInterviewNotifications } from "@/server/interview-notifications";
 import { enqueueRecruitmentStatus } from "@/server/recruitment-notifications";
 import { channelReady, sendNotification } from "@/server/notifications";
@@ -107,7 +108,7 @@ async function directorySave(actor:AdminActor,input:unknown){
  await batch([...sql,auditStatement(actor,d.id?"update":"create",d.kind,rowId,d.active?"active":"inactive")]);return {id:rowId};
 }
 const terminalStatuses=new Set(["hired","rejected","withdrawn"]);
-function changeStatusInTransaction(actor:AdminActor,id:string,previous:string,status:string,reason=""){
+function changeStatusInTransaction(actor:AdminActor,id:string,previous:string,status:string,reason="",notifyExternal=true){
  if(previous===status)return;
  if(terminalStatuses.has(previous)&&!(previous==="rejected"&&status==="review"&&actor.role==="super"&&reason.trim().length>=3))throw new AppError(409,"დასრულებული განაცხადის სტატუსი ვერ შეიცვლება.");
  const stamp=now(),eventId=uid();
@@ -115,7 +116,7 @@ function changeStatusInTransaction(actor:AdminActor,id:string,previous:string,st
  run("INSERT INTO application_status_history(id,application_id,from_status,to_status,actor,created_at) VALUES (?,?,?,?,?,?)",eventId,id,previous,status,actor.name,stamp);
  if(terminalStatuses.has(status)){run("UPDATE interviews SET status='cancelled' WHERE application_id=? AND status='planned'",id);run("UPDATE interview_reminders SET status='cancelled' WHERE interview_id IN (SELECT id FROM interviews WHERE application_id=?) AND status='queued'",id);}
  auditStatement(actor,"status","application",id,previous+" → "+status+(reason?" · "+reason:""))();
- enqueueRecruitmentStatus(id,eventId,previous,status);
+ enqueueRecruitmentStatus(id,eventId,previous,status,notifyExternal);
 }
 async function setStatus(actor:AdminActor,ids:string[],status:string,reason=""){
  if(!Object.hasOwn(PIPELINE,status))throw new AppError(400,"არასწორი სტატუსი.");
@@ -125,7 +126,7 @@ async function setStatus(actor:AdminActor,ids:string[],status:string,reason=""){
    const current=one<{status:string}>("SELECT status FROM applications WHERE id=?",a.id);
    if(!current)throw new AppError(404,"განაცხადი ვერ მოიძებნა.");
    if(current.status!==a.status)throw new AppError(409,"განაცხადის სტატუსი შეიცვალა. განაახლეთ გვერდი.");
-   changeStatusInTransaction(actor,a.id,current.status,status,reason);
+   changeStatusInTransaction(actor,a.id,current.status,status,reason,notifyExternal);
   }
  });
 }
@@ -162,7 +163,7 @@ async function logCommunication(actor:AdminActor,applicationId:string,channel:st
   if(!app)throw new AppError(404,"განაცხადი ვერ მოიძებნა.");
   run("INSERT INTO communications(id,application_id,channel,status,template_id,provider_reference,actor,sent_at) VALUES (?,?,?,?,?,?,?,?)",uid(),applicationId,channel,status,templateId,providerReference.slice(0,150),actor.name,now());
   auditStatement(actor,status,"communication",applicationId,channel)();
-  if(channel!=="sms"&&status==="sent"&&["new","review","shortlist","invite_pending"].includes(app.status))changeStatusInTransaction(actor,applicationId,app.status,"invited");
+  // Generic communication does not change the recruitment status.
  });
 }
 async function deleteApplication(actor:AdminActor,idValue:string){
@@ -184,7 +185,7 @@ export async function adminAction(actor:AdminActor,action:string,input:unknown):
  if(action==="vacancy.status")return vacancyStatus(actor,input);
  if(action==="directory.save")return directorySave(actor,input);
  if(action==="application.status"){
-  const d=parse(z.object({ids:z.array(id).min(1).max(50),status:z.string().max(40),reason:str(500)}),input);await setStatus(actor,d.ids,d.status,d.reason);return {};
+  const d=parse(z.object({ids:z.array(id).min(1).max(50),status:z.string().max(40),reason:str(500),notify_external:z.boolean().default(true)}),input);await setStatus(actor,d.ids,d.status,d.reason,d.notify_external);return {};
  }
  if(action==="application.assign")return assignBranch(actor,input);
  if(action==="application.recruiter"){
@@ -240,10 +241,12 @@ export async function adminAction(actor:AdminActor,action:string,input:unknown):
    updateInterviewNotifications({id:interviewId,application_id:d.id,date_time:dateValue,status:d.status},previous,d.location,d.status==="planned"&&current.status!=="interview");
   });return {};
  }
+ if(action==="notification.rules.save")return saveNotificationRules(actor,input);
  if(action==="template.save"){
   requireHR(actor);const d=parse(z.object({id:id.optional(),channel:z.enum(["email","whatsapp","sms"]),name,subject:str(200),body:z.string().trim().min(1).max(5000),active:active}),input),tId=d.id||uid();
   if(d.channel==="sms"&&d.body.length>500)throw new AppError(400,"SMS შაბლონი უნდა შეიცავდეს მაქსიმუმ 500 სიმბოლოს.");
   if(d.id&&!await one("SELECT id FROM message_templates WHERE id=?",d.id))throw new AppError(404,"შაბლონი ვერ მოიძებნა.");
+  if(d.id)assertTemplateRuleCompatibility(d.id,d);
   await batch([statement("INSERT INTO message_templates(id,channel,name,subject,body,active) VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET channel=excluded.channel,name=excluded.name,subject=excluded.subject,body=excluded.body,active=excluded.active",tId,d.channel,d.name,d.channel==="email"?d.subject:"",d.body,d.active),auditStatement(actor,"update","template",tId)]);return {};
  }
  if(action==="communication.confirm"){
@@ -257,7 +260,7 @@ export async function adminAction(actor:AdminActor,action:string,input:unknown):
   if(d.channel==="email"&&apps.some(a=>!a.email))throw new AppError(400,"ზოგ კანდიდატს ელფოსტა არ აქვს.");
   for(const a of apps){
    statements.push(statement("INSERT INTO communications(id,application_id,channel,status,template_id,provider_reference,actor,sent_at) VALUES (?,?,?,'sent',?,'manual-confirmed',?,?)",uid(),a.id,d.channel,d.template_id,actor.name,stamp),auditStatement(actor,"sent","communication",a.id,d.channel));
-   statements.push(()=>{const current=one<{status:string}>("SELECT status FROM applications WHERE id=?",a.id);if(current&&["new","review","shortlist","invite_pending"].includes(current.status))changeStatusInTransaction(actor,a.id,current.status,"invited");return {changes:0,lastInsertRowid:0};});
+   // Generic bulk communication does not change the recruitment status.
   }
   await batch(statements);return {count:apps.length};
  }
