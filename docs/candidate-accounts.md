@@ -23,3 +23,5 @@ Candidate passwords use salted scrypt. Eight-hour sessions use random tokens sto
 ## Release gates
 
 Run npm run verify. The guest integration test also verifies candidate registration, profile editing, signed-in submission, ownership isolation, login/logout and password recovery with mock providers. Test real email/SMS, mobile layout and production HTTPS separately. Account deletion and profile-specific retention rules require a reviewed privacy policy before public production launch. Saved vacancies, reusable CVs, historical guest application claiming, email change and automatic recruitment status notifications are not included in this release.
+
+Submitted CVs can be downloaded from My Applications or the authorized guest tracking session. The server checks application ownership before serving the original stored file as a private attachment. Existing uploaded files need not be uploaded again. Reusable profile CV management is still separate.
