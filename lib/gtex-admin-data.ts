@@ -8,7 +8,7 @@ const appColumns="a.id,a.reference,a.is_test,a.candidate_id,a.vacancy_id,v.title
 function shapeApp(a:RawApplication):Application{const {preferences_json,...app}=a;let preferences:Preference[]=[];try{preferences=JSON.parse(preferences_json||"[]")}catch{}return {...app,preferences};}
 function buildWhere(actor:AdminActor,params:URLSearchParams,exportAll=false){
  const s=scope(actor),parts=[s.sql],args:unknown[]=[...s.args];const get=(k:string)=>params.get(k)?.trim()||"";
- if(exportAll||!process.argv.includes("--dev"))parts.push("a.is_test=0");
+ if(exportAll||!process.argv.includes("--dev")){parts.push("a.is_test=0");if(get("test")==="yes")parts.push("1=0");}
  else if(get("test")==="yes")parts.push("a.is_test=1");
  else if(get("test")==="no")parts.push("a.is_test=0");
  const keyword=get("q");if(keyword){parts.push("(a.full_name LIKE ? OR a.phone LIKE ? OR a.reference LIKE ?)");args.push("%"+keyword.slice(0,100)+"%","%"+keyword.slice(0,100)+"%","%"+keyword.slice(0,100)+"%");}
@@ -66,7 +66,7 @@ export async function overview(actor:AdminActor){
  const publicCatalog=await getCatalog(true),active=actor.role==="branch"?publicCatalog.vacancies.filter(v=>v.worksites.some(w=>w.branch_id&&actor.branchIds.includes(w.branch_id))):publicCatalog.vacancies;
  const closing=active.filter(v=>v.closes_at&&v.closes_at<=new Date(Date.now()+7*86400_000).toISOString()).length;
  const configuredOwner=ownerEmail();
- return {actor:{name:actor.name,role:actor.role},catalog,settings,templates,stats:{...stats,active:active.length,closing},applications,users:users.map(u=>({...u,is_owner:u.email===configuredOwner,branch_ids:permissions.filter(p=>p.admin_id===u.id).map(p=>p.branch_id)})),audit:auditLog,emailConfigured:!!process.env.RESEND_API_KEY&&!!process.env.EMAIL_FROM};
+ return {localTesting:process.argv.includes("--dev"),actor:{name:actor.name,role:actor.role},catalog,settings,templates,stats:{...stats,active:active.length,closing},applications,users:users.map(u=>({...u,is_owner:u.email===configuredOwner,branch_ids:permissions.filter(p=>p.admin_id===u.id).map(p=>p.branch_id)})),audit:auditLog,emailConfigured:!!process.env.RESEND_API_KEY&&!!process.env.EMAIL_FROM};
 }
 export async function applicationDetail(actor:AdminActor,id:string){
  await assertApplication(actor,id);
