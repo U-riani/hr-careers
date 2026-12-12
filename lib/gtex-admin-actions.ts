@@ -118,7 +118,7 @@ function changeStatusInTransaction(actor:AdminActor,id:string,previous:string,st
  auditStatement(actor,"status","application",id,previous+" → "+status+(reason?" · "+reason:""))();
  enqueueRecruitmentStatus(id,eventId,previous,status,notifyExternal);
 }
-async function setStatus(actor:AdminActor,ids:string[],status:string,reason=""){
+async function setStatus(actor:AdminActor,ids:string[],status:string,reason="",notifyExternal=true){
  if(!Object.hasOwn(PIPELINE,status))throw new AppError(400,"არასწორი სტატუსი.");
  const items=await Promise.all([...new Set(ids)].map(i=>assertApplication(actor,i)));
  transaction(()=>{
