@@ -12,7 +12,7 @@ const email = "smoke-owner@example.test";
 const password = "Synthetic-test-password-2026!";
 const env = { ...process.env, HOST: "127.0.0.1", PUBLIC_ORIGIN: "", TRUSTED_PROXY_IPS: "",
   GTEX_DATA_DIR: dataDir, GTEX_OWNER_EMAIL: email, GTEX_OWNER_NAME: "Smoke Test",
-  RESEND_API_KEY: "", EMAIL_FROM: "", GTEX_GUEST_TRACKING_ENABLED: "false", GOSMS_API_KEY: "", GMAIL_USER: "", GMAIL_PASS: "" };
+  RESEND_API_KEY: "", EMAIL_FROM: "", GTEX_GUEST_TRACKING_ENABLED: "false", GTEX_ALLOW_REPEAT_TEST_APPLICATIONS: "false", GTEX_TEST_PHONE: "", GOSMS_API_KEY: "", GMAIL_USER: "", GMAIL_PASS: "" };
 const node = process.execPath;
 const dev = process.argv.includes("--dev");
 const guest = process.argv.includes("--guest");
@@ -35,7 +35,7 @@ try {
   const port = await freePort();
   const base = "http://127.0.0.1:" + port;
   env.PORT = String(port);
-  if(guest) Object.assign(env,{GTEX_GUEST_TRACKING_ENABLED:"true",GTEX_TRACKING_ORIGIN:base,GTEX_VERIFICATION_SECRET:"a".repeat(64),GTEX_TEST_INBOX:join(dataDir,"inbox.jsonl"),GOSMS_API_KEY:"synthetic-test-key",GOSMS_SENDER:"TEST",GMAIL_USER:"sender@example.test",GMAIL_PASS:"synthetic-test-password"});
+  if(guest) Object.assign(env,{GTEX_ALLOW_REPEAT_TEST_APPLICATIONS:"true",GTEX_TEST_PHONE:"+995599123456",GTEX_GUEST_TRACKING_ENABLED:"true",GTEX_TRACKING_ORIGIN:base,GTEX_VERIFICATION_SECRET:"a".repeat(64),GTEX_TEST_INBOX:join(dataDir,"inbox.jsonl"),GOSMS_API_KEY:"synthetic-test-key",GOSMS_SENDER:"TEST",GMAIL_USER:"sender@example.test",GMAIL_PASS:"synthetic-test-password"});
   execFileSync(node, [envFlag, "scripts/admin-password.mjs", email], {
     env, input: password + "\n", stdio: ["pipe", "pipe", "pipe"], timeout: 30000,
   });
@@ -115,7 +115,7 @@ try {
   assert.equal(logout.status, 303);
   assert.equal((await request("/api/admin?view=overview", { headers: { Cookie: cookie } })).status, 403);
 
-  execFileSync(node, guest ? ["tests/guest-smoke.mjs",base,env.GTEX_TEST_INBOX] : ["tests/smoke-api.mjs", base], { env, stdio: "inherit", timeout: 30000 });
+  execFileSync(node, guest ? ["tests/guest-smoke.mjs",base,env.GTEX_TEST_INBOX,...(dev?["--repeat-test"]:[])] : ["tests/smoke-api.mjs", base], { env, stdio: "inherit", timeout: 30000 });
   console.log("PASS: " + (dev ? "development" : "production") + " SSR CSS, fonts, health, routes, admin access, session lifecycle and application smoke tests.");
 } catch (error) {
   console.error(logs);
