@@ -65,7 +65,9 @@ export async function processTrackingQueue() {
   // Expired claims are ambiguous. Do not automatically resend after a worker crash.
   run("UPDATE tracking_notification_jobs SET status='failed',claim_id=NULL,lease_until=NULL,updated_at=? WHERE status='sending' AND lease_until<=?",now(),timestamp);
   const scope=local()?"":" AND a.is_test=0";
-  const due=rows<{id:string;channel:NotificationChannel}>("SELECT j.id,j.channel FROM tracking_notification_jobs j JOIN applications a ON a.id=j.application_id WHERE j.status='queued' AND j.next_attempt_at<=?"+scope+" ORDER BY j.next_attempt_at LIMIT 20",timestamp);
-  for(const job of due.filter(j=>channelReady(j.channel)).slice(0,5))await processTrackingNotification(job.id);
+  const channels=(["sms","email"] as const).filter(channelReady);
+  if(!channels.length)return;
+  const due=rows<{id:string}>("SELECT j.id FROM tracking_notification_jobs j JOIN applications a ON a.id=j.application_id WHERE j.status='queued' AND j.next_attempt_at<=? AND j.channel IN ("+channels.map(()=>"?").join(",")+")"+scope+" ORDER BY j.next_attempt_at LIMIT 5",timestamp,...channels);
+  for(const job of due)await processTrackingNotification(job.id);
  }finally{running=false;}
 }
