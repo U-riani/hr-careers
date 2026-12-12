@@ -53,3 +53,20 @@ npm run build
 ```
 
 `node tests/smoke-api.mjs http://localhost:3000` სატესტო განაცხადს ქმნის. გამოიყენე ცალკე სატესტო ბაზა.
+
+## Development and test environment
+
+Use Node.js 24 and develop on the dev branch. Keep .env local; never commit secrets. The existing development testing options remain supported:
+
+```dotenv
+GTEX_ALLOW_REPEAT_TEST_APPLICATIONS=true
+GTEX_DISABLE_TEST_RATE_LIMITS=true
+GTEX_TEST_PHONE=+9955XXXXXXXX
+GTEX_TEST_EMAIL=your-test-email@example.com
+```
+
+These options only relax repeat application and request quotas for the configured contacts on a direct loopback development server. Login protection, incorrect OTP attempt limits, contact verification, session permissions, and provider quotas remain active. Keep a separate local database directory and never migrate test data to production. If you change GTEX_DATA_DIR, the server opens a different database; your existing database remains in its previous directory.
+
+Applications marked is_test=1 are visible and filterable in the local HR application list but excluded from dashboard statistics, recruitment analytics and CSV exports. Normal production application lists exclude test records. Older unmarked test data is not automatically reclassified or deleted.
+
+Run npm ci, npm run verify and npm audit --audit-level=high before promoting a release. Investigate the affected packages before making dependency changes; do not use npm audit fix --force as a routine update.
