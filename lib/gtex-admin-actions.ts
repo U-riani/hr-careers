@@ -150,7 +150,8 @@ export async function runRetention(actor:AdminActor,automatic=false){
  requireSuper(actor);const s=await getSettings();
  if(automatic&&s.retention_auto!=="1")return {deleted:0};
  const days=Math.max(30,Math.min(3650,Number(s.retention_days)||365)),cutoff=new Date(Date.now()-days*86400_000).toISOString();
- const due=await rows<{id:string}>("SELECT id FROM applications WHERE applied_at<? ORDER BY applied_at LIMIT 50",cutoff);
+ const local=process.argv.includes("--dev") && ["127.0.0.1","localhost","::1"].includes(process.env.HOST||"127.0.0.1") && !process.env.PUBLIC_ORIGIN && !process.env.TRUSTED_PROXY_IPS;
+ const due=await rows<{id:string}>("SELECT id FROM applications WHERE applied_at<?"+(local?"":" AND is_test=0")+" ORDER BY applied_at LIMIT 50",cutoff);
  let deleted=0;for(const a of due){await deleteApplication(actor,a.id);deleted++;}
  await run("DELETE FROM rate_limits WHERE window_start<?",Math.floor(Date.now()/3_600_000)-24);
  return {deleted};
