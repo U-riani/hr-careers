@@ -1,3 +1,4 @@
+import nodemailer from "nodemailer";
 import { AppError } from "@/lib/gtex-db";
 
 export type NotificationChannel = "sms" | "email";
@@ -5,7 +6,7 @@ export const guestTrackingEnabled = () => process.env.GTEX_GUEST_TRACKING_ENABLE
 export function channelReady(channel: NotificationChannel) {
   return channel === "sms"
     ? Boolean(process.env.GOSMS_API_KEY && process.env.GOSMS_SENDER)
-    : Boolean(process.env.GMAIL_ADDRESS && process.env.GMAIL_CLIENT_ID && process.env.GMAIL_CLIENT_SECRET && process.env.GMAIL_REFRESH_TOKEN);
+    : Boolean(process.env.GMAIL_USER?.trim() && process.env.GMAIL_PASS?.replace(/\s/g, ""));
 }
 export function trackingOrigin() {
   const raw = process.env.GTEX_TRACKING_ORIGIN || process.env.PUBLIC_ORIGIN || "";
@@ -29,23 +30,23 @@ export async function sendNotification(channel: NotificationChannel, to: string,
     if (!response.ok || result.success !== true || !result.messageId) throw new Error("SMS provider rejected");
     return String(result.messageId);
   }
-  const from = process.env.GMAIL_ADDRESS!;
+  const from = process.env.GMAIL_USER!.trim();
+  const pass = process.env.GMAIL_PASS!.replace(/\s/g, "");
   if (![from,to].every(value => /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(value))) throw new Error("Invalid email address");
-  const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST", signal: AbortSignal.timeout(12000),
-    body: new URLSearchParams({ client_id: process.env.GMAIL_CLIENT_ID!, client_secret: process.env.GMAIL_CLIENT_SECRET!, refresh_token: process.env.GMAIL_REFRESH_TOKEN!, grant_type: "refresh_token" }),
+  const transport = nodemailer.createTransport({
+    host: "smtp.gmail.com", port: 465, secure: true,
+    auth: { user: from, pass },
+    connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 15000,
+    tls: { minVersion: "TLSv1.2", rejectUnauthorized: true },
   });
-  const token = await tokenResponse.json() as { access_token?: string };
-  if (!tokenResponse.ok || !token.access_token) throw new Error("Gmail authorization failed");
-  const encodedSubject = "=?UTF-8?B?" + Buffer.from(subject).toString("base64") + "?=";
-  const encodedBody = Buffer.from(text).toString("base64").match(/.{1,76}/g)?.join("\r\n") || "";
-  const mime = ["From: GTEX Careers <" + from + ">", "To: " + to, "Subject: " + encodedSubject, "MIME-Version: 1.0", "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64", "", encodedBody].join("\r\n");
-  const response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
-    method: "POST", signal: AbortSignal.timeout(12000),
-    headers: { Authorization: "Bearer " + token.access_token, "Content-Type": "application/json" },
-    body: JSON.stringify({ raw: Buffer.from(mime).toString("base64url") }),
-  });
-  const result = await response.json() as { id?: string };
-  if (!response.ok || !result.id) throw new Error("Gmail provider rejected");
-  return result.id;
+  try {
+    const result = await transport.sendMail({
+      from: { name: "GTEX Careers", address: from },
+      to: { address: to, name: "" }, subject, text,
+      signal: AbortSignal.timeout(20000),
+      disableFileAccess: true, disableUrlAccess: true,
+    });
+    if (!result.messageId || !result.accepted.length) throw new Error("Gmail SMTP rejected message");
+    return result.messageId;
+  } finally { transport.close(); }
 }
