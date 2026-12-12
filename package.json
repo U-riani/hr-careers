@@ -20,6 +20,7 @@
     "db:backup": "node --env-file-if-exists=.env scripts/backup.mjs",
     "admin:password": "node --env-file-if-exists=.env scripts/admin-password.mjs",
     "db:import": "node --env-file-if-exists=.env scripts/import-d1.mjs",
+    "track:check": "node --env-file-if-exists=.env scripts/tracking-check.mjs",
     "preflight": "node --env-file-if-exists=.env scripts/preflight.mjs",
     "db:retention": "node --env-file-if-exists=.env scripts/retention.mjs"
   },
