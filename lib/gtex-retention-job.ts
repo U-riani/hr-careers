@@ -2,6 +2,14 @@ import { getSettings, one, rows, transaction, run, now, uid } from "./gtex-db";
 
 export function dailyRetentionJob() {
   return transaction(() => {
+    // Expired authentication data must be removed even when application retention is disabled.
+    const timestamp = Date.now();
+    run("DELETE FROM rate_limits WHERE window_start<?", Math.floor(timestamp / 3_600_000) - 24);
+    run("DELETE FROM node_sessions WHERE expires_at<=?", timestamp);
+    run("DELETE FROM candidate_account_sessions WHERE expires_at<=?", timestamp);
+    run("DELETE FROM guest_contact_challenges WHERE expires_at<=?", timestamp);
+    run("DELETE FROM guest_access_tokens WHERE expires_at<=?", timestamp);
+    run("DELETE FROM guest_access_sessions WHERE expires_at<=?", timestamp);
     const settings = getSettings();
     if (settings.retention_auto !== "1") return { deleted: 0, enabled: false };
 
@@ -30,10 +38,6 @@ export function dailyRetentionJob() {
       );
     }
 
-    run("DELETE FROM rate_limits WHERE window_start<?", Math.floor(Date.now() / 3_600_000) - 24);
-    run("DELETE FROM node_sessions WHERE expires_at<=?", Date.now());
-    run("DELETE FROM candidate_account_sessions WHERE expires_at<=?", Date.now());
-    run("DELETE FROM guest_contact_challenges WHERE expires_at<=?", Date.now());
     return { deleted: due.length, enabled: true };
   });
 }
