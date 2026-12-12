@@ -1,4 +1,5 @@
 import { getCandidate, candidateProfile, candidateApplications } from "./candidate-accounts";
+import { candidateNotifications } from "./candidate-notifications";
 import { getAdmin } from "@/lib/gtex-auth";
 import { guestTrackingEnabled, channelReady } from "./notifications";
 import { overview } from "@/lib/gtex-admin-data";
@@ -39,8 +40,8 @@ async function loadPageContent(request: Request,account:ReturnType<typeof getCan
   };
   const notFound: Page = { status: 404, title: "გვერდი ვერ მოიძებნა | GTEX", view: { kind: "not-found", email } };
 
-  if(pathname==="/profile"||pathname==="/profile/applications"||pathname==="/login"||pathname==="/register"||pathname==="/forgot-password"){
-    if(account&&pathname!=="/forgot-password")return {status:200,title:"ჩემი პროფილი | GTEX",private:true,view:{kind:"candidate-profile",email,profile:candidateProfile(account),applications:candidateApplications(account.id),initialTab:pathname==="/profile/applications"?"applications":"profile",saved:param("saved")==="1"}};
+  if(pathname==="/profile"||pathname==="/profile/applications"||pathname==="/profile/notifications"||pathname==="/profile/preferences"||pathname==="/login"||pathname==="/register"||pathname==="/forgot-password"){
+    if(account&&pathname!=="/forgot-password")return {status:200,title:"ჩემი პროფილი | GTEX",private:true,view:{kind:"candidate-profile",email,profile:candidateProfile(account),applications:candidateApplications(account.id),inbox:candidateNotifications(account.id),initialTab:pathname==="/profile/applications"?"applications":pathname==="/profile/notifications"?"notifications":pathname==="/profile/preferences"?"preferences":"profile",saved:param("saved")==="1"}};
     const mode=pathname==="/register"?"register":pathname==="/forgot-password"?"reset":"login";
     return {status:200,title:"კანდიდატის სივრცე | GTEX",private:true,view:{kind:"candidate-auth",mode,email,consentVersion:settings.privacy_version,emailReady:channelReady("email")}};
   }
