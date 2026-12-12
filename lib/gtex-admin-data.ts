@@ -1,4 +1,5 @@
 import { ownerEmail } from "@/server/identity";
+import { recruitmentNotificationsEnabled } from "@/server/recruitment-notifications";
 import { channelReady } from "@/server/notifications";
 import { rows,one,getCatalog,getSettings,AppError,now } from "./gtex-db";
 import { scope,assertApplication,audit,requireSuper } from "./gtex-auth";
@@ -68,12 +69,12 @@ export async function overview(actor:AdminActor){
  const publicCatalog=await getCatalog(true),active=actor.role==="branch"?publicCatalog.vacancies.filter(v=>v.worksites.some(w=>w.branch_id&&actor.branchIds.includes(w.branch_id))):publicCatalog.vacancies;
  const closing=active.filter(v=>v.closes_at&&v.closes_at<=new Date(Date.now()+7*86400_000).toISOString()).length;
  const configuredOwner=ownerEmail();
- return {localTesting:localTesting(),actor:{name:actor.name,role:actor.role},catalog,settings,templates,stats:{...stats,active:active.length,closing},applications,users:users.map(u=>({...u,is_owner:u.email===configuredOwner,branch_ids:permissions.filter(p=>p.admin_id===u.id).map(p=>p.branch_id)})),audit:auditLog,emailConfigured:channelReady("email"),smsConfigured:channelReady("sms")};
+ return {localTesting:localTesting(),actor:{name:actor.name,role:actor.role},catalog,settings,templates,stats:{...stats,active:active.length,closing},applications,users:users.map(u=>({...u,is_owner:u.email===configuredOwner,branch_ids:permissions.filter(p=>p.admin_id===u.id).map(p=>p.branch_id)})),audit:auditLog,emailConfigured:channelReady("email"),smsConfigured:channelReady("sms"),recruitmentNotificationsEnabled:recruitmentNotificationsEnabled()};
 }
 export async function applicationDetail(actor:AdminActor,id:string){
  await assertApplication(actor,id);
  const s=scope(actor);
- const [app,answers,files,notes,history,assignments,interviews,communications,trackingAttempts,trackingJobs,other]=await Promise.all([
+ const [app,answers,files,notes,history,assignments,interviews,communications,trackingAttempts,trackingJobs,recruitmentJobs,other]=await Promise.all([
   one<RawApplication>("SELECT "+appColumns+" FROM applications a JOIN vacancies v ON v.id=a.vacancy_id WHERE a.id=? AND "+s.sql,id,...s.args),
   rows("SELECT id,question_id,prompt,answer,awarded,flag FROM application_answers WHERE application_id=? ORDER BY rowid",id),
   rows("SELECT id,original_name,mime,size,uploaded_at FROM candidate_files WHERE application_id=?",id),
@@ -84,10 +85,11 @@ export async function applicationDetail(actor:AdminActor,id:string){
   rows("SELECT * FROM communications WHERE application_id=? ORDER BY sent_at DESC",id),
   rows("SELECT id,channel,status,created_at,provider_id FROM guest_notification_attempts WHERE application_id=? ORDER BY created_at DESC,id DESC LIMIT 100",id),
   rows("SELECT id,channel,status,attempts,next_attempt_at,created_at,updated_at FROM tracking_notification_jobs WHERE application_id=? ORDER BY created_at DESC,id DESC LIMIT 100",id),
+  rows("SELECT id,channel,public_status,status,attempts,provider_id,created_at FROM recruitment_notification_jobs WHERE application_id=? ORDER BY created_at DESC,id DESC LIMIT 100",id),
   rows("SELECT a.id,a.reference,a.status,a.applied_at,v.title FROM applications a JOIN vacancies v ON v.id=a.vacancy_id WHERE a.candidate_id=(SELECT candidate_id FROM applications WHERE id=?) AND a.id<>? AND "+s.sql,id,id,...s.args)
  ]);
  if(!app)throw new AppError(404,"განაცხადი ვერ მოიძებნა.");
- return {application:shapeApp(app),answers,files,notes,history,assignments,interviews,communications,trackingAttempts,trackingJobs,other};
+ return {application:shapeApp(app),answers,files,notes,history,assignments,interviews,communications,trackingAttempts,trackingJobs,recruitmentJobs,other};
 }
 export async function csvExport(actor:AdminActor,params:URLSearchParams){
  const result=await listApplications(actor,params,true);if(result.total>5000)throw new AppError(400,"ექსპორტისთვის შეამცირეთ ფილტრებით შედეგები 5 000-მდე.");
