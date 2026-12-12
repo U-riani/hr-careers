@@ -2,6 +2,7 @@ import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import { SitePage } from "@/web/page";
 import { candidateRegister, candidateLogin, candidateLogout, candidateUpdate, candidateReset, getCandidate, candidateProfile } from "./candidate-accounts";
 import { CandidateContext } from "@/web/candidate-context";
+import { candidateCVDownload } from "./candidate-cv";
 import { one, getSettings } from "@/lib/gtex-db";
 import { requestContactCode, exchangeGuestLink, recoverGuestLink, guestApplication, logoutGuest } from "./guest-tracking";
 import { guestTrackingEnabled } from "./notifications";
@@ -42,6 +43,8 @@ export async function handleRequest(request: Request, template: string, clientIp
     return new Response(html,{status:enabled?200:503,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"private, no-store","Referrer-Policy":"strict-origin","X-Robots-Tag":"noindex, nofollow"}});
   }
   if (pathname.startsWith("/api/")) {
+    if(method==="GET" && pathname==="/api/guest/cv")return candidateCVDownload(request,"guest");
+    if(method==="GET" && pathname==="/api/candidate/cv")return candidateCVDownload(request,"candidate");
     if(method==="POST" && pathname==="/api/candidate/register-code")return requestContactCode(request,clientIp,"candidate-register");
     if(method==="POST" && pathname==="/api/candidate/reset-code")return requestContactCode(request,clientIp,"candidate-reset");
     if(method==="POST" && pathname==="/api/candidate/register")return candidateRegister(request,clientIp);
