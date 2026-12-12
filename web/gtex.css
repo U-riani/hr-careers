@@ -1,5 +1,5 @@
-@font-face{font-family:Georgian;src:url("/fonts/NotoSansGeorgian-Regular.ttf") format("truetype");font-weight:100 500;font-display:swap}
-@font-face{font-family:Georgian;src:url("/fonts/NotoSansGeorgian-Bold.ttf") format("truetype");font-weight:600 900;font-display:swap}
+@font-face{font-family:Georgian;src:url("/fonts/NotoSansGeorgian-Regular.ttf") format("truetype");font-weight:100 500;font-display:optional}
+@font-face{font-family:Georgian;src:url("/fonts/NotoSansGeorgian-Bold.ttf") format("truetype");font-weight:600 900;font-display:optional}
 :root{--g-red:#d23128;--g-accent:#e03326;--g-dark:#25262a;--g-muted:#62666f;--g-line:#e3e5e8;--g-bg:#f7f8fa;--g-soft:#fff1ee;--g-green:#18734d;--g-blue:#245aaa;--g-white:#fff;--g-shadow:0 10px 34px rgba(25,30,40,.075);color-scheme:light}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth;background:#fff}
