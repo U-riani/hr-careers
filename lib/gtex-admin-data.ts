@@ -99,18 +99,30 @@ export async function csvExport(actor:AdminActor,params:URLSearchParams){
  await audit(actor,"export","applications","","rows:"+result.items.length);
  return new Response("\uFEFF"+output,{headers:{"Content-Type":"text/csv; charset=utf-8","Content-Disposition":"attachment; filename=GTEX-applications.csv","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
 }
-export async function cvDownload(actor:AdminActor,id:string){
+export async function cvDownload(actor:AdminActor,id:string,preview=false){
  const file=await one<{application_id:string;storage_key:string;original_name:string;mime:string}>("SELECT application_id,storage_key,original_name,mime FROM candidate_files WHERE id=?",id);
  if(!file)throw new AppError(404,"ფაილი ვერ მოიძებნა.");
  await assertApplication(actor,file.application_id);
  const object=one<{content:Uint8Array<ArrayBuffer>}>("SELECT content FROM node_cv_files WHERE storage_key=?",file.storage_key);
  if(!object)throw new AppError(404,"ფაილი ვერ მოიძებნა.");
- await audit(actor,"download","cv",id);
- return new Response(object.content,{headers:{"Content-Type":"application/octet-stream","Content-Disposition":"attachment; filename*=UTF-8''"+encodeURIComponent(file.original_name),"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
+ if(preview&&(file.mime!=="application/pdf"||! /\.pdf$/i.test(file.original_name)||new TextDecoder().decode(object.content.subarray(0,5))!=="%PDF-"))throw new AppError(415,"ამ ფაილის ფორმატის ნახვა შეუძლებელია.");
+ await audit(actor,preview?"preview":"download","cv",id);
+ return new Response(object.content,{headers:{"Content-Type":preview?"application/pdf":"application/octet-stream","Content-Disposition":(preview?"inline":"attachment")+"; filename*=UTF-8''"+encodeURIComponent(file.original_name),"Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'","X-Frame-Options":"DENY","Cross-Origin-Resource-Policy":"same-origin","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
 }
 export async function retentionPreview(actor:AdminActor){
  requireSuper(actor);const s=await getSettings(),days=Math.max(30,Math.min(3650,Number(s.retention_days)||365)),cutoff=new Date(Date.now()-days*86400_000).toISOString();
  const condition=localTesting()?"":" AND is_test=0";
  const [count,sample]=await Promise.all([one<{count:number}>("SELECT COUNT(*) count FROM applications WHERE applied_at<?"+condition,cutoff),rows("SELECT reference,applied_at FROM applications WHERE applied_at<?"+condition+" ORDER BY applied_at LIMIT 50",cutoff)]);
  return {days,cutoff,total:count?.count||0,sample,automatic:s.retention_auto==="1"};
+}
+
+export async function interviewSchedule(actor:AdminActor,params:URLSearchParams){
+ const raw=params.get("from")||new Date().toISOString().slice(0,10),until=params.get("to")||new Date(Date.now()+30*86400_000).toISOString().slice(0,10);
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(raw)||!/^\d{4}-\d{2}-\d{2}$/.test(until))throw new AppError(400,"არასწორი თარიღი.");
+ const from=new Date(raw+"T00:00:00+04:00"),end=new Date(until+"T00:00:00+04:00");
+ if(!Number.isFinite(+from)||!Number.isFinite(+end)||end<from||+end-+from>92*86400_000)throw new AppError(400,"აირჩიეთ მაქსიმუმ 93 დღე.");
+ const s=scope(actor),status=params.get("status")||"";
+ const where=["("+s.sql+")","i.date_time>=?","i.date_time<?"],args:unknown[]=[...s.args,from.toISOString(),new Date(+end+86400_000).toISOString()];
+ if(status){if(!["planned","completed","cancelled","no_show"].includes(status))throw new AppError(400,"არასწორი სტატუსი.");where.push("i.status=?");args.push(status);}
+ return rows("SELECT i.id,i.application_id,i.date_time,i.location,i.interviewer,i.status,a.reference,a.full_name,a.is_test,v.title AS vacancy_title FROM interviews i JOIN applications a ON a.id=i.application_id JOIN vacancies v ON v.id=a.vacancy_id WHERE "+where.join(" AND ")+" ORDER BY i.date_time,i.id LIMIT 1000",...args);
 }
