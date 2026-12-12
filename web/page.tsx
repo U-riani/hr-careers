@@ -6,6 +6,8 @@ import { ApplyPage } from "./pages/apply";
 import { ApplicationSuccessPage } from "./pages/application-success";
 import { PrivacyPage } from "./pages/privacy";
 import { VacancyPage } from "./pages/vacancy";
+import { CandidateContext } from "./candidate-context";
+import { CandidateAuth, CandidateProfilePage } from "./pages/candidate";
 import type { PageView } from "./page-types";
 
 function LoginPage({ email, error }: { email: string; error: string }) {
@@ -37,7 +39,12 @@ function LoginPage({ email, error }: { email: string; error: string }) {
 }
 
 export function SitePage({ view }: { view: PageView }) {
+  return <CandidateContext.Provider value={view.candidate??null}><PageContent view={view}/></CandidateContext.Provider>;
+}
+function PageContent({view}:{view:PageView}) {
   switch (view.kind) {
+    case "candidate-auth": return <CandidateAuth {...view}/>;
+    case "candidate-profile": return <CandidateProfilePage {...view}/>;
     case "home":
       return (
         <PublicFrame active="home" email={view.email}>
