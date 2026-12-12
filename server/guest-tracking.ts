@@ -2,6 +2,7 @@ import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 
 import { z } from "zod";
 import { AppError, errorResponse, one, rows, run, uid, now, sameOrigin, transaction } from "@/lib/gtex-db";
 import { normalizePhone } from "@/lib/gtex-model";
+import { enqueueTrackingNotification, processTrackingNotification } from "./tracking-notification-queue";
 import { rateLimit } from "./rate-limit";
 import { allowTestRateLimitBypass } from "./local-testing";
 import { channelReady, guestTrackingEnabled, sendNotification, trackingOrigin, type NotificationChannel } from "./notifications";
@@ -62,22 +63,12 @@ export function consumeContact(proof: Verification) {
 }
 
 export async function sendTrackingLink(applicationId: string, channel: NotificationChannel, to: string) {
-  const token = secretToken(), origin = trackingOrigin(), id = uid();
-  transaction(() => {
-    run("DELETE FROM guest_access_tokens WHERE expires_at<=?", Date.now());
-    run("INSERT INTO guest_access_tokens(token_hash,application_id,expires_at) VALUES (?,?,?)", digest(token), applicationId, Date.now()+24*60*60_000);
-    run("INSERT INTO guest_notification_attempts(id,application_id,channel,status,created_at) VALUES (?,?,?,'pending',?)",id,applicationId,channel,now());
+  const id=transaction(()=>{
+    const access=one<{sms_destination:string;email_destination:string}>("SELECT sms_destination,email_destination FROM guest_application_access WHERE application_id=?",applicationId);
+    if(!access||!to||to!==(channel==="sms"?access.sms_destination:access.email_destination))return null;
+    return enqueueTrackingNotification(applicationId,channel);
   });
-  try {
-    const url = origin + "/track?token=" + token;
-    const provider = await sendNotification(channel,to,"GTEX — განაცხადის ნახვა","GTEX: განაცხადის სანახავად გამოიყენეთ ერთჯერადი ბმული (24 საათი): " + url);
-    run("UPDATE guest_notification_attempts SET status='sent',provider_id=? WHERE id=?",provider,id);
-    return true;
-  } catch {
-    run("UPDATE guest_notification_attempts SET status='failed' WHERE id=?",id);
-    run("DELETE FROM guest_access_tokens WHERE token_hash=?",digest(token));
-    return false;
-  }
+  return id?processTrackingNotification(id):false;
 }
 function cookieName(request: Request) { return new URL(request.url).protocol === "https:" ? "__Host-gtex_guest" : "gtex_guest"; }
 function redirect(location: string, cookie?: string) {
