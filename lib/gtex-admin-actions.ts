@@ -105,19 +105,26 @@ async function directorySave(actor:AdminActor,input:unknown){
  }
  await batch([...sql,auditStatement(actor,d.id?"update":"create",d.kind,rowId,d.active?"active":"inactive")]);return {id:rowId};
 }
-async function setStatus(actor:AdminActor,ids:string[],status:string){
+const terminalStatuses=new Set(["hired","rejected","withdrawn"]);
+function changeStatusInTransaction(actor:AdminActor,id:string,previous:string,status:string,reason=""){
+ if(previous===status)return;
+ if(terminalStatuses.has(previous)&&!(previous==="rejected"&&status==="review"&&actor.role==="super"&&reason.trim().length>=3))throw new AppError(409,"დასრულებული განაცხადის სტატუსი ვერ შეიცვლება.");
+ const stamp=now(),eventId=uid();
+ run("UPDATE applications SET status=?,updated_at=? WHERE id=?",status,stamp,id);
+ run("INSERT INTO application_status_history(id,application_id,from_status,to_status,actor,created_at) VALUES (?,?,?,?,?,?)",eventId,id,previous,status,actor.name,stamp);
+ if(terminalStatuses.has(status))run("UPDATE interviews SET status='cancelled' WHERE application_id=? AND status='planned'",id);
+ auditStatement(actor,"status","application",id,previous+" → "+status+(reason?" · "+reason:""))();
+ enqueueRecruitmentStatus(id,eventId,previous,status);
+}
+async function setStatus(actor:AdminActor,ids:string[],status:string,reason=""){
  if(!Object.hasOwn(PIPELINE,status))throw new AppError(400,"არასწორი სტატუსი.");
- const items=await Promise.all([...new Set(ids)].map(i=>assertApplication(actor,i))),stamp=now();
+ const items=await Promise.all([...new Set(ids)].map(i=>assertApplication(actor,i)));
  transaction(()=>{
   for(const a of items){
    const current=one<{status:string}>("SELECT status FROM applications WHERE id=?",a.id);
-   if(!current||current.status===status)continue;
+   if(!current)throw new AppError(404,"განაცხადი ვერ მოიძებნა.");
    if(current.status!==a.status)throw new AppError(409,"განაცხადის სტატუსი შეიცვალა. განაახლეთ გვერდი.");
-   const eventId=uid();
-   run("UPDATE applications SET status=?,updated_at=? WHERE id=?",status,stamp,a.id);
-   run("INSERT INTO application_status_history(id,application_id,from_status,to_status,actor,created_at) VALUES (?,?,?,?,?,?)",eventId,a.id,current.status,status,actor.name,stamp);
-   auditStatement(actor,"status","application",a.id,current.status+" → "+status)();
-   enqueueRecruitmentStatus(a.id,eventId,current.status,status);
+   changeStatusInTransaction(actor,a.id,current.status,status,reason);
   }
  });
 }
@@ -148,10 +155,14 @@ async function saveAdmin(actor:AdminActor,input:unknown){
  await batch([statement("INSERT INTO admin_users(id,email,name,role,active,created_at) VALUES (?,?,?,?,?,?) ON CONFLICT(email) DO UPDATE SET name=excluded.name,role=excluded.role,active=excluded.active",adminId,email,d.name,d.role,d.active,now()),statement("DELETE FROM admin_permissions WHERE admin_id=?",adminId),...(d.role==="branch"?branches.map(b=>statement("INSERT INTO admin_permissions(id,admin_id,branch_id) VALUES (?,?,?)",uid(),adminId,b)):[]),auditStatement(actor,"update","admin",adminId,d.role)]);return {};
 }
 async function logCommunication(actor:AdminActor,applicationId:string,channel:string,status:string,templateId:string|null,providerReference=""){
- const app=await assertApplication(actor,applicationId),stamp=now();
- const st=[statement("INSERT INTO communications(id,application_id,channel,status,template_id,provider_reference,actor,sent_at) VALUES (?,?,?,?,?,?,?,?)",uid(),applicationId,channel,status,templateId,providerReference.slice(0,150),actor.name,stamp),auditStatement(actor,status,"communication",applicationId,channel)];
- if(channel!=="sms"&&status==="sent"&&["new","review","shortlist","invite_pending"].includes(app.status))st.push(statement("UPDATE applications SET status='invited',updated_at=? WHERE id=?",stamp,app.id),statement("INSERT INTO application_status_history(id,application_id,from_status,to_status,actor,created_at) VALUES (?,?,?,'invited',?,?)",uid(),app.id,app.status,actor.name,stamp));
- await batch(st);
+ await assertApplication(actor,applicationId);
+ transaction(()=>{
+  const app=one<{status:string}>("SELECT status FROM applications WHERE id=?",applicationId);
+  if(!app)throw new AppError(404,"განაცხადი ვერ მოიძებნა.");
+  run("INSERT INTO communications(id,application_id,channel,status,template_id,provider_reference,actor,sent_at) VALUES (?,?,?,?,?,?,?,?)",uid(),applicationId,channel,status,templateId,providerReference.slice(0,150),actor.name,now());
+  auditStatement(actor,status,"communication",applicationId,channel)();
+  if(channel!=="sms"&&status==="sent"&&["new","review","shortlist","invite_pending"].includes(app.status))changeStatusInTransaction(actor,applicationId,app.status,"invited");
+ });
 }
 async function deleteApplication(actor:AdminActor,idValue:string){
  const a=await assertApplication(actor,idValue);
@@ -172,7 +183,7 @@ export async function adminAction(actor:AdminActor,action:string,input:unknown):
  if(action==="vacancy.status")return vacancyStatus(actor,input);
  if(action==="directory.save")return directorySave(actor,input);
  if(action==="application.status"){
-  const d=parse(z.object({ids:z.array(id).min(1).max(50),status:z.string().max(40)}),input);await setStatus(actor,d.ids,d.status);return {};
+  const d=parse(z.object({ids:z.array(id).min(1).max(50),status:z.string().max(40),reason:str(500)}),input);await setStatus(actor,d.ids,d.status,d.reason);return {};
  }
  if(action==="application.assign")return assignBranch(actor,input);
  if(action==="application.rescore"){
@@ -203,11 +214,22 @@ export async function adminAction(actor:AdminActor,action:string,input:unknown):
   await batch([statement("UPDATE applications SET full_name=?,phone=?,email=?,updated_at=? WHERE id=?",d.full_name,phone,d.email,now(),d.id),statement("UPDATE candidates SET full_name=?,phone=?,email=? WHERE id=?",d.full_name,phone,d.email,a.candidate_id),auditStatement(actor,"correct","application",d.id)]);return {};
  }
  if(action==="interview.save"){
-  const d=parse(z.object({id,interview_id:id.optional(),date_time:z.string().refine(v=>!Number.isNaN(new Date(v).getTime())),location:name,interviewer:str(200),status:z.enum(["planned","completed","cancelled","no_show"])}),input);await assertApplication(actor,d.id);
-  if(d.interview_id&&!await one("SELECT id FROM interviews WHERE id=? AND application_id=?",d.interview_id,d.id))throw new AppError(404,"ინტერვიუ ვერ მოიძებნა.");
-  const interviewId=d.interview_id||uid();
-  await batch([statement("INSERT INTO interviews(id,application_id,date_time,location,interviewer,status,created_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET date_time=excluded.date_time,location=excluded.location,interviewer=excluded.interviewer,status=excluded.status",interviewId,d.id,dateISO(d.date_time),d.location,d.interviewer,d.status,now()),auditStatement(actor,"update","interview",interviewId)]);
-  if(d.status==="planned")await setStatus(actor,[d.id],"interview");return {};
+  const d=parse(z.object({id,interview_id:id.optional(),date_time:z.string().refine(v=>!Number.isNaN(new Date(v).getTime())),location:name,interviewer:str(200),status:z.enum(["planned","completed","cancelled","no_show"])}),input),app=await assertApplication(actor,d.id);
+  const interviewId=d.interview_id||uid(),dateValue=new Date(d.date_time).toISOString();
+  transaction(()=>{
+   const current=one<{status:string}>("SELECT status FROM applications WHERE id=?",d.id);
+   if(!current||current.status!==app.status)throw new AppError(409,"განაცხადი შეიცვალა. განაახლეთ გვერდი.");
+   if(d.interview_id&&!one("SELECT id FROM interviews WHERE id=? AND application_id=?",d.interview_id,d.id))throw new AppError(404,"ინტერვიუ ვერ მოიძებნა.");
+   if(d.status==="planned"){
+    if(terminalStatuses.has(current.status))throw new AppError(409,"დასრულებულ განაცხადზე ინტერვიუ ვერ დაიგეგმება.");
+    if(new Date(dateValue).getTime()<=Date.now())throw new AppError(400,"აირჩიეთ მომავალი თარიღი.");
+    const from=new Date(new Date(dateValue).getTime()-30*60_000).toISOString(),to=new Date(new Date(dateValue).getTime()+30*60_000).toISOString();
+    if(one("SELECT id FROM interviews WHERE id<>? AND status='planned' AND date_time>? AND date_time<? AND (application_id=? OR (?<>'' AND lower(trim(interviewer))=lower(trim(?)))) LIMIT 1",interviewId,from,to,d.id,d.interviewer,d.interviewer))throw new AppError(409,"ინტერვიუს დრო ემთხვევა სხვა დაგეგმილ ინტერვიუს.");
+   }
+   run("INSERT INTO interviews(id,application_id,date_time,location,interviewer,status,created_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET date_time=excluded.date_time,location=excluded.location,interviewer=excluded.interviewer,status=excluded.status",interviewId,d.id,dateValue,d.location,d.interviewer,d.status,now());
+   auditStatement(actor,"update","interview",interviewId)();
+   if(d.status==="planned")changeStatusInTransaction(actor,d.id,current.status,"interview");
+  });return {};
  }
  if(action==="template.save"){
   requireHR(actor);const d=parse(z.object({id:id.optional(),channel:z.enum(["email","whatsapp","sms"]),name,subject:str(200),body:z.string().trim().min(1).max(5000),active:active}),input),tId=d.id||uid();
@@ -226,7 +248,7 @@ export async function adminAction(actor:AdminActor,action:string,input:unknown):
   if(d.channel==="email"&&apps.some(a=>!a.email))throw new AppError(400,"ზოგ კანდიდატს ელფოსტა არ აქვს.");
   for(const a of apps){
    statements.push(statement("INSERT INTO communications(id,application_id,channel,status,template_id,provider_reference,actor,sent_at) VALUES (?,?,?,'sent',?,'manual-confirmed',?,?)",uid(),a.id,d.channel,d.template_id,actor.name,stamp),auditStatement(actor,"sent","communication",a.id,d.channel));
-   if(["new","review","shortlist","invite_pending"].includes(a.status))statements.push(statement("UPDATE applications SET status='invited',updated_at=? WHERE id=?",stamp,a.id),statement("INSERT INTO application_status_history(id,application_id,from_status,to_status,actor,created_at) VALUES (?,?,?,'invited',?,?)",uid(),a.id,a.status,actor.name,stamp));
+   statements.push(()=>{const current=one<{status:string}>("SELECT status FROM applications WHERE id=?",a.id);if(current&&["new","review","shortlist","invite_pending"].includes(current.status))changeStatusInTransaction(actor,a.id,current.status,"invited");return {changes:0,lastInsertRowid:0};});
   }
   await batch(statements);return {count:apps.length};
  }
