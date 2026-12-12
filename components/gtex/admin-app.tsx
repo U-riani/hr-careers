@@ -1,17 +1,18 @@
 "use client";
 import { useState,useCallback } from "react";
-import { LayoutDashboard,BriefcaseBusiness,UsersRound,MapPin,MessageSquareText,Settings2,ChartNoAxesCombined,ShieldCheck,History,Menu,X,LogOut,RefreshCw,CalendarDays,UserRoundPlus,Clock3,ClipboardList,Plus,UserRound,ExternalLink } from "lucide-react";
+import { LayoutDashboard,BriefcaseBusiness,UsersRound,MapPin,MessageSquareText,Settings2,ChartNoAxesCombined,ShieldCheck,History,Menu,X,LogOut,RefreshCw,CalendarDays,UserRoundPlus,Clock3,ClipboardList,Plus,UserRound,ExternalLink,Bell } from "lucide-react";
 import { type Overview,type Perform,type AdminStats,TextField,request,RowBar,Blank,Alert } from "./admin-shared";
 import { Logo } from "./public-shell";
 import { VacanciesAdmin } from "./admin-vacancies";
 import { DirectoryAdmin } from "./admin-directory";
+import { NotificationRulesAdmin } from "./admin-notification-rules";
 import { InterviewCalendar } from "./admin-interviews";
 import { ApplicationsAdmin } from "./admin-applications";
 import { TemplatesAdmin,SettingsAdmin,UsersAdmin,AuditAdmin } from "./admin-settings";
 import { PIPELINE,SOURCES,ROLES,label,dateText,prettyPreference } from "@/lib/gtex-model";
 const allTabs=[
  {key:"dashboard",label:"მიმოხილვა",icon:LayoutDashboard},{key:"vacancies",label:"ვაკანსიები",icon:BriefcaseBusiness},{key:"applications",label:"კანდიდატები",icon:UsersRound},
- {key:"interviews",label:"გასაუბრებები",icon:CalendarDays},{key:"directory",label:"ლოკაციები და ფილიალები",icon:MapPin},{key:"reports",label:"ანგარიშები",icon:ChartNoAxesCombined},{key:"templates",label:"შაბლონები",icon:MessageSquareText},
+ {key:"interviews",label:"გასაუბრებები",icon:CalendarDays},{key:"directory",label:"ლოკაციები და ფილიალები",icon:MapPin},{key:"reports",label:"ანგარიშები",icon:ChartNoAxesCombined},{key:"templates",label:"შაბლონები",icon:MessageSquareText},{key:"notification-rules",label:"შეტყობინებების წესები",icon:Bell},
  {key:"settings",label:"პარამეტრები",icon:Settings2},{key:"users",label:"მომხმარებლები",icon:ShieldCheck},{key:"audit",label:"ცვლილებების ისტორია",icon:History},
 ];
 function Kpi({title,value,icon:Icon,hint,onClick}:{title:string;value:string|number;icon:React.ComponentType<any>;hint:string;onClick?:()=>void}){
@@ -51,6 +52,7 @@ export function AdminApp({initial}:{initial:Overview}){
   {tab==="directory"&&<DirectoryAdmin catalog={d.catalog} perform={perform}/>}
   {tab==="interviews"&&<InterviewCalendar navigate={reference=>navigate("applications",{q:reference})}/>}
   {tab==="reports"&&<Reports d={d}/>}
+  {tab==="notification-rules"&&<NotificationRulesAdmin overview={d} perform={perform} onTemplates={()=>navigate("templates")}/>}
   {tab==="templates"&&<TemplatesAdmin overview={d} perform={perform}/>}
   {tab==="settings"&&<SettingsAdmin overview={d} perform={perform}/>}
   {tab==="users"&&<UsersAdmin overview={d} perform={perform}/>}
