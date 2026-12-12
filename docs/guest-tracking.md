@@ -13,3 +13,9 @@ Set GTEX_GUEST_TRACKING_ENABLED=true only after testing provider delivery. A can
 Run npm run verify before deployment. npm run test:guest uses a temporary SQLite database and mock provider responses; it does not send external messages. Manually test both channels with approved test contact details and verify HTTPS access, actual delivery and recovery. Application storage is independent of successful tracking delivery. Provider acceptance is not delivery confirmation; automatic retries and status-change notifications are not implemented in this phase.
 
 Candidate accounts, account-linked application history, recovery/password flows, CV downloads, and additional recruitment notifications are separate future work. This phase does not certify production readiness.
+
+## Local repeat application tests
+
+Set GTEX_ALLOW_REPEAT_TEST_APPLICATIONS=true and GTEX_TEST_PHONE to your own phone number, then start with npm run dev. Only requests from loopback to a loopback-bound development server with no configured PUBLIC_ORIGIN or TRUSTED_PROXY_IPS qualify. The new rows are marked is_test=1; normal submissions still have a database-enforced unique candidate/vacancy combination. A retry of the same submission token still returns the original receipt. All contact verification, notification and rate limits remain active. Use a local test database; do not deploy test records to production. Disable the flag when finished.
+
+GoSMS uses HTTPS POST form encoding. The terminal reports HTTP status and a documented provider error code when rejected, or message ID when accepted. It never logs API keys, message content, OTPs or phone numbers. Check GoSMS delivery status in the provider dashboard using the message ID; acceptance does not imply delivery. Error 100 means API key, 101 sender, 102 balance, 103 parameters, and 105 phone format. See https://api.gosms.ge/.
