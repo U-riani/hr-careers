@@ -2,6 +2,7 @@ import { z } from "zod";
 import { AppError, one, rows, run, uid, now, getCatalog, getSettings, errorResponse, sameOrigin, transaction } from "@/lib/gtex-db";
 import { ensureSeed } from "@/lib/gtex-seed";
 import { calculateScore, normalizePhone, preferredWorksites, type Question } from "@/lib/gtex-model";
+import { allowTestApplication } from "@/server/local-testing";
 import { getCandidate } from "@/server/candidate-accounts";
 import { rateLimit } from "@/server/rate-limit";
 import { guestTrackingEnabled, trackingOrigin } from "@/server/notifications";
@@ -64,6 +65,7 @@ export async function POST(request: Request, clientIp: string | undefined) {
     if (clientIp) rateLimit("ip:" + clientIp, 40);
 
     const account = getCandidate(request);
+    const isTest = allowTestApplication(request,phone,clientIp);
     const tracking = guestTrackingEnabled();
     let smsTo = "", emailTo = "";
     if (tracking) {
@@ -129,7 +131,7 @@ export async function POST(request: Request, clientIp: string | undefined) {
         uid(), phone, data.full_name, data.email, stamp);
       const candidate = one<{ id: string }>("SELECT id FROM candidates WHERE phone=?", phone);
       if (!candidate) throw new Error("Candidate write failed");
-      if (one("SELECT id FROM applications WHERE candidate_id=? AND vacancy_id=?", candidate.id, vacancy.id)) {
+      if (!isTest && one("SELECT id FROM applications WHERE candidate_id=? AND vacancy_id=? AND is_test=0", candidate.id, vacancy.id)) {
         throw new AppError(409, "ამ ტელეფონის ნომრით ამ ვაკანსიაზე განაცხადი უკვე მიღებულია. დამატებითი ინფორმაციისთვის დაგვიკავშირდით.");
       }
       if (one("SELECT id FROM applications WHERE submission_token=?", data.token)) {
@@ -142,10 +144,10 @@ export async function POST(request: Request, clientIp: string | undefined) {
       const { answers: scoredAnswers, score, ...scoreSummary } = scoring;
       run(
         `INSERT INTO applications(id,reference,submission_token,candidate_id,vacancy_id,full_name,phone,email,
-          status,score,score_json,source,comment,linkedin,consent_version,applied_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+          status,score,score_json,source,comment,linkedin,consent_version,applied_at,updated_at,is_test) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         id, reference, data.token, candidate.id, vacancy.id, data.full_name, phone, data.email, "new", score,
         JSON.stringify(scoreSummary), data.source, data.comment, vacancy.linkedin_enabled ? data.linkedin : "",
-        data.consent_version, stamp, stamp,
+        data.consent_version, stamp, stamp, isTest?1:0,
       );
       for (const preference of preferences) {
         run(
