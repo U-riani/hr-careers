@@ -1,8 +1,8 @@
 import { ArrowLeft, Download, ExternalLink, FileText } from "lucide-react";
 import { PublicFrame } from "@/components/gtex/public-shell";
 
-export function CVPreviewPage({name,reference,scope,email,previewable,error}:{name:string;reference:string;scope:"guest"|"candidate";email:string;previewable:boolean;error?:string}) {
- const back=scope==="guest"?"/track":"/profile/applications";
+export function CVPreviewPage({name,reference,scope,email,previewable,error}:{name:string;reference:string;scope:"guest"|"candidate"|"profile";email:string;previewable:boolean;error?:string}) {
+ const back=scope==="guest"?"/track":scope==="profile"?"/profile/cv":"/profile/applications";
  const download="/api/"+scope+"/cv?ref="+encodeURIComponent(reference);
  const preview=download+"&mode=preview";
  return <PublicFrame email={email}>
