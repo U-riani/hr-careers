@@ -8,7 +8,9 @@ globalThis.fetch=async(input,init)=>{
   const url=new URL(typeof input==="string"||input instanceof URL?input:input.url);
   if(url.hostname==="127.0.0.1"||url.hostname==="localhost")return originalFetch(input,init);
   if(url.href==="https://api.gosms.ge/api/sendsms"){
-    const data=JSON.parse(init.body);
+    if(!(init.body instanceof URLSearchParams))throw new Error("Expected form-encoded GoSMS payload");
+    const data=Object.fromEntries(init.body);
+    if(data.api_key!=="synthetic-test-key"||data.from!=="TEST"||!/^9955\d{8}$/.test(data.to))throw new Error("Unexpected GoSMS payload");
     appendFileSync(inbox,JSON.stringify({channel:"sms",to:data.to,text:data.text})+"\n");
     return Response.json({success:true,messageId:123});
   }
