@@ -6,7 +6,7 @@ import { workspaceAction } from "./candidate-workspace";
 import { CandidateContext } from "@/web/candidate-context";
 import { candidateCVDownload, getAuthorizedCV, canPreviewCV, type CVScope } from "./candidate-cv";
 import { CVPreviewPage } from "@/web/pages/cv-preview";
-import { one, getSettings, AppError } from "@/lib/gtex-db";
+import { one, getSettings, getCatalog as publicCatalog, AppError } from "@/lib/gtex-db";
 import { requestContactCode, exchangeGuestLink, recoverGuestLink, guestApplication, logoutGuest } from "./guest-tracking";
 import { guestTrackingEnabled } from "./notifications";
 import { GuestTrackingPage } from "@/web/pages/guest-tracking";
@@ -28,6 +28,15 @@ export async function handleRequest(request: Request, template: string, clientIp
   const pathname = new URL(request.url).pathname;
   const method = request.method === "HEAD" ? "GET" : request.method;
 
+  if ((pathname === "/robots.txt" || pathname === "/sitemap.xml") && method === "GET") {
+    let origin="";
+    try { const u=new URL(process.env.PUBLIC_ORIGIN||""); if(u.protocol==="https:"&&u.href===u.origin+"/")origin=u.origin; } catch {}
+    if(pathname==="/robots.txt")return new Response(origin?"User-agent: *\nDisallow: /admin\nDisallow: /api/\nDisallow: /profile\nDisallow: /track\nDisallow: /cv-preview\nDisallow: /application-success\nDisallow: /login\nDisallow: /register\nDisallow: /forgot-password\nSitemap: "+origin+"/sitemap.xml\n":"User-agent: *\nDisallow: /\n",{headers:{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store"}});
+    if(!origin)return new Response(null,{status:404});
+    const escapeXML=(s:string)=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&apos;");
+    const paths=["/","/vacancies","/privacy",...publicCatalog().vacancies.map(v=>"/vacancies/"+encodeURIComponent(v.slug))];
+    return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+paths.map(p=>"<url><loc>"+escapeXML(origin+p)+"</loc></url>").join("")+"</urlset>",{headers:{"Content-Type":"application/xml; charset=utf-8","Cache-Control":"no-store"}});
+  }
   if (pathname === "/healthz") {
     const headers = { "Cache-Control": "no-store" };
     if (method !== "GET") return new Response(null, { status: 405, headers: { ...headers, Allow: "GET, HEAD" } });
@@ -116,6 +125,6 @@ export async function handleRequest(request: Request, template: string, clientIp
 
   return new Response(html, {
     status: page.status,
-    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": page.private ? "private, no-store" : "no-store" },
+    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": page.private ? "private, no-store" : "no-store", ...(page.private?{"X-Robots-Tag":"noindex, nofollow"}:{}) },
   });
 }
