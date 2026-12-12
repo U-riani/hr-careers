@@ -85,3 +85,18 @@ const finalLogout=await request("/api/candidate/logout",{method:"POST",redirect:
 assert.equal(finalLogout.status,303);
 assert.ok(!(await (await request("/profile",{headers:{Cookie:finalCookie}})).text()).includes("Updated Candidate"));
 console.log("PASS: verified candidate registration, independent HR access, application ownership, profile updates, login, password reset and session revocation.");
+
+const repeatCode=await post("/api/guest/code",{channel:"sms",destination:phone});
+assert.equal(repeatCode.status,200);
+const repeatProof={id:(await repeatCode.json()).id,code:messages().filter(m=>m.channel==="sms").at(-1).text.match(/\b\d{6}\b/)[0]};
+const repeated={...data,token:randomUUID(),notification_sms:true,sms_proof:repeatProof};
+const repeat=await submit(repeated);
+const repeatBody=await repeat.json();
+if(process.argv.includes("--repeat-test")){
+ assert.equal(repeat.status,201,JSON.stringify(repeatBody));
+ assert.notEqual(repeatBody.reference,receipt.reference);
+ const retry=await submit(repeated);
+ assert.equal(retry.status,200);
+ assert.equal((await retry.json()).reference,repeatBody.reference,"Same submission token remains idempotent");
+}else assert.equal(repeat.status,409,"Production must reject duplicate applications even when test flag is configured");
+console.log("PASS: repeat application policy and production guard.");
