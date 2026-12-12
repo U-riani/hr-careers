@@ -1,4 +1,5 @@
 import { ownerEmail } from "@/server/identity";
+import { updateInterviewNotifications } from "@/server/interview-notifications";
 import { enqueueRecruitmentStatus } from "@/server/recruitment-notifications";
 import { channelReady, sendNotification } from "@/server/notifications";
 import { z } from "zod";
@@ -112,7 +113,7 @@ function changeStatusInTransaction(actor:AdminActor,id:string,previous:string,st
  const stamp=now(),eventId=uid();
  run("UPDATE applications SET status=?,updated_at=? WHERE id=?",status,stamp,id);
  run("INSERT INTO application_status_history(id,application_id,from_status,to_status,actor,created_at) VALUES (?,?,?,?,?,?)",eventId,id,previous,status,actor.name,stamp);
- if(terminalStatuses.has(status))run("UPDATE interviews SET status='cancelled' WHERE application_id=? AND status='planned'",id);
+ if(terminalStatuses.has(status)){run("UPDATE interviews SET status='cancelled' WHERE application_id=? AND status='planned'",id);run("UPDATE interview_reminders SET status='cancelled' WHERE interview_id IN (SELECT id FROM interviews WHERE application_id=?) AND status='queued'",id);}
  auditStatement(actor,"status","application",id,previous+" → "+status+(reason?" · "+reason:""))();
  enqueueRecruitmentStatus(id,eventId,previous,status);
 }
@@ -214,12 +215,13 @@ export async function adminAction(actor:AdminActor,action:string,input:unknown):
   await batch([statement("UPDATE applications SET full_name=?,phone=?,email=?,updated_at=? WHERE id=?",d.full_name,phone,d.email,now(),d.id),statement("UPDATE candidates SET full_name=?,phone=?,email=? WHERE id=?",d.full_name,phone,d.email,a.candidate_id),auditStatement(actor,"correct","application",d.id)]);return {};
  }
  if(action==="interview.save"){
-  const d=parse(z.object({id,interview_id:id.optional(),date_time:z.string().refine(v=>!Number.isNaN(new Date(v).getTime())),location:name,interviewer:str(200),status:z.enum(["planned","completed","cancelled","no_show"])}),input),app=await assertApplication(actor,d.id);
+  const d=parse(z.object({id,interview_id:id.optional(),date_time:z.string().refine(v=>!Number.isNaN(new Date(v).getTime())),location:name,interviewer:str(200),feedback:str(3000),status:z.enum(["planned","completed","cancelled","no_show"])}),input),app=await assertApplication(actor,d.id);
   const interviewId=d.interview_id||uid(),dateValue=new Date(d.date_time).toISOString();
   transaction(()=>{
    const current=one<{status:string}>("SELECT status FROM applications WHERE id=?",d.id);
    if(!current||current.status!==app.status)throw new AppError(409,"განაცხადი შეიცვალა. განაახლეთ გვერდი.");
-   if(d.interview_id&&!one("SELECT id FROM interviews WHERE id=? AND application_id=?",d.interview_id,d.id))throw new AppError(404,"ინტერვიუ ვერ მოიძებნა.");
+   const previous=d.interview_id?one<{date_time:string;location:string;status:string}>("SELECT date_time,location,status FROM interviews WHERE id=? AND application_id=?",d.interview_id,d.id):null;
+   if(d.interview_id&&!previous)throw new AppError(404,"ინტერვიუ ვერ მოიძებნა.");
    if(d.status==="planned"){
     if(terminalStatuses.has(current.status))throw new AppError(409,"დასრულებულ განაცხადზე ინტერვიუ ვერ დაიგეგმება.");
     if(new Date(dateValue).getTime()<=Date.now())throw new AppError(400,"აირჩიეთ მომავალი თარიღი.");
@@ -227,8 +229,11 @@ export async function adminAction(actor:AdminActor,action:string,input:unknown):
     if(one("SELECT id FROM interviews WHERE id<>? AND status='planned' AND date_time>? AND date_time<? AND (application_id=? OR (?<>'' AND lower(trim(interviewer))=lower(trim(?)))) LIMIT 1",interviewId,from,to,d.id,d.interviewer,d.interviewer))throw new AppError(409,"ინტერვიუს დრო ემთხვევა სხვა დაგეგმილ ინტერვიუს.");
    }
    run("INSERT INTO interviews(id,application_id,date_time,location,interviewer,status,created_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET date_time=excluded.date_time,location=excluded.location,interviewer=excluded.interviewer,status=excluded.status",interviewId,d.id,dateValue,d.location,d.interviewer,d.status,now());
+   run("UPDATE interviews SET feedback=? WHERE id=?",d.feedback,interviewId);
+   if(previous&&(previous.date_time!==dateValue||previous.location!==d.location||previous.status!==d.status))run("UPDATE interviews SET candidate_response='',response_at=NULL WHERE id=?",interviewId);
    auditStatement(actor,"update","interview",interviewId)();
    if(d.status==="planned")changeStatusInTransaction(actor,d.id,current.status,"interview");
+   updateInterviewNotifications({id:interviewId,application_id:d.id,date_time:dateValue,status:d.status},previous,d.location,d.status==="planned"&&current.status!=="interview");
   });return {};
  }
  if(action==="template.save"){
