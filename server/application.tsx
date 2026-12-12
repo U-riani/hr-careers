@@ -1,5 +1,7 @@
 import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import { SitePage } from "@/web/page";
+import { candidateRegister, candidateLogin, candidateLogout, candidateUpdate, candidateReset, getCandidate, candidateProfile } from "./candidate-accounts";
+import { CandidateContext } from "@/web/candidate-context";
 import { one, getSettings } from "@/lib/gtex-db";
 import { requestContactCode, exchangeGuestLink, recoverGuestLink, guestApplication, logoutGuest } from "./guest-tracking";
 import { guestTrackingEnabled } from "./notifications";
@@ -35,11 +37,18 @@ export async function handleRequest(request: Request, template: string, clientIp
     const enabled=guestTrackingEnabled();
     const token=enabled?(params.get("token")||"").slice(0,43):"";
     const html=template.replace("<!--gtex-head-->",()=>'<title>ჩემი განაცხადი | GTEX</title><meta name="robots" content="noindex, nofollow"><meta name="referrer" content="no-referrer">')
-      .replace("<!--gtex-page-->",()=>renderToStaticMarkup(enabled?<GuestTrackingPage token={token} invalid={params.has("invalid")} requested={params.has("requested")} application={token?null:guestApplication(request)} email={getSettings().recruitment_email}/>:<main className="container centered-page"><h1>სერვისი ჯერ მიუწვდომელია</h1><a href="/">მთავარი</a></main>))
+      .replace("<!--gtex-page-->",()=>renderToStaticMarkup(<CandidateContext.Provider value={(()=>{const a=getCandidate(request);return a?candidateProfile(a):null;})()}>{enabled?<GuestTrackingPage token={token} invalid={params.has("invalid")} requested={params.has("requested")} application={token?null:guestApplication(request)} email={getSettings().recruitment_email}/>:<main className="container centered-page"><h1>სერვისი ჯერ მიუწვდომელია</h1><a href="/">მთავარი</a></main>}</CandidateContext.Provider>))
       .replace("<!--gtex-data-->","");
     return new Response(html,{status:enabled?200:503,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"private, no-store","Referrer-Policy":"no-referrer","X-Robots-Tag":"noindex, nofollow"}});
   }
   if (pathname.startsWith("/api/")) {
+    if(method==="POST" && pathname==="/api/candidate/register-code")return requestContactCode(request,clientIp,"candidate-register");
+    if(method==="POST" && pathname==="/api/candidate/reset-code")return requestContactCode(request,clientIp,"candidate-reset");
+    if(method==="POST" && pathname==="/api/candidate/register")return candidateRegister(request,clientIp);
+    if(method==="POST" && pathname==="/api/candidate/login")return candidateLogin(request,clientIp);
+    if(method==="POST" && pathname==="/api/candidate/logout")return candidateLogout(request);
+    if(method==="POST" && pathname==="/api/candidate/profile")return candidateUpdate(request);
+    if(method==="POST" && pathname==="/api/candidate/reset")return candidateReset(request,clientIp);
     if (method === "POST" && pathname === "/api/guest/code") return requestContactCode(request,clientIp);
     if (method === "POST" && pathname === "/api/guest/access") return exchangeGuestLink(request,clientIp);
     if (method === "POST" && pathname === "/api/guest/recover") return recoverGuestLink(request,clientIp);
