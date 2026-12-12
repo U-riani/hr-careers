@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
-import { UserRound, ClipboardList, LockKeyhole, Mail, FileText, Download } from "lucide-react";
+import { UserRound, ClipboardList, LockKeyhole, Mail } from "lucide-react";
+import { CVAttachment } from "@/components/gtex/cv-attachment";
 import { PublicFrame } from "@/components/gtex/public-shell";
 import { type CandidateProfile, type CandidateApplication } from "../candidate-types";
 
@@ -59,7 +60,7 @@ export function CandidateProfilePage({profile,applications,email,initialTab="pro
   </form><a href="/forgot-password">პაროლის შეცვლა / აღდგენა</a></section>:<section className="stack">
    <h2>ჩემი განაცხადები</h2>
    {!applications.length&&<div className="form-card stack"><p>ჯერ არ გაქვს ამ ანგარიშით გაგზავნილი განაცხადი.</p><a className="button primary" href="/vacancies">ვაკანსიების ნახვა</a></div>}
-   {applications.map(({snapshot:s,status})=><details key={s.reference} className="form-card candidate-application"><summary><div><strong>{s.vacancy}</strong><p className="muted small-text">{s.reference} · {s.applied_at.slice(0,10)}</p></div><span className="candidate-status">{status}</span></summary><div className="stack candidate-application-data"><h3>გაგზავნილი ინფორმაცია</h3><p>{s.full_name} · {s.phone} · {s.email}</p>{s.preferences.map((p,i)=><p key={i}>{[p.city_name,p.location_name,p.branch_name].filter(Boolean).join(" · ")}</p>)}{s.answers.map((a,i)=><div key={i}><strong>{a.prompt}</strong><p>{a.answer==="yes"?"კი":a.answer==="no"?"არა":a.answer||"—"}</p></div>)}{s.comment&&<p>კომენტარი: {s.comment}</p>}{s.linkedin&&<p>LinkedIn: {s.linkedin}</p>}{s.cv&&<section className="stack"><h3>ატვირთული CV</h3><p><FileText size={18}/> {s.cv}</p><a className="button secondary" href={"/api/candidate/cv?ref="+encodeURIComponent(s.reference)}><Download size={18}/> ფაილის ჩამოტვირთვა</a></section>}</div></details>)}
+   {applications.map(({snapshot:s,status})=><details key={s.reference} className="form-card candidate-application"><summary><div><strong>{s.vacancy}</strong><p className="muted small-text">{s.reference} · {s.applied_at.slice(0,10)}</p></div><span className="candidate-status">{status}</span></summary><div className="stack candidate-application-data"><h3>გაგზავნილი ინფორმაცია</h3><p>{s.full_name} · {s.phone} · {s.email}</p>{s.preferences.map((p,i)=><p key={i}>{[p.city_name,p.location_name,p.branch_name].filter(Boolean).join(" · ")}</p>)}{s.answers.map((a,i)=><div key={i}><strong>{a.prompt}</strong><p>{a.answer==="yes"?"კი":a.answer==="no"?"არა":a.answer||"—"}</p></div>)}{s.comment&&<p>კომენტარი: {s.comment}</p>}{s.linkedin&&<p>LinkedIn: {s.linkedin}</p>}{s.cv&&<CVAttachment name={s.cv} reference={s.reference} scope="candidate"/>}</div></details>)}
    <p className="muted">სტუმრის რეჟიმში გაგზავნილი განაცხადებისთვის გამოიყენე მიღებული ბმული ან <a href="/track">განაცხადის მოძებნა</a>.</p>
   </section>}
  </div></PublicFrame>;
