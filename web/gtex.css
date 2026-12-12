@@ -379,3 +379,5 @@ input[type=radio],input[type=checkbox]{accent-color:var(--g-red);width:17px;heig
 @media(max-width:520px){.candidate-notification{grid-template-columns:32px minmax(0,1fr);gap:10px}.candidate-notification-icon{width:32px;height:32px}.candidate-notifications>.subheading{flex-wrap:wrap;gap:10px}}
 
 .candidate-overview-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.candidate-overview-grid a{color:inherit;text-decoration:none}.candidate-overview-grid strong{font-size:1.8rem}.candidate-overview-grid a:hover{border-color:var(--g-red,#d23128)}
+
+.recruitment-board{display:flex;gap:12px;overflow-x:auto;padding-bottom:12px}.pipeline-column{flex:0 0 230px;min-height:180px;background:var(--g-bg,#f5f6f7);border:1px solid #dfe3e7;border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:10px}.pipeline-column h3{font-size:.9rem;margin:0}.pipeline-card{border:1px solid #dfe3e7;background:var(--g-surface,#fff);border-radius:8px;padding:12px;display:grid;gap:5px;text-align:left;color:inherit;cursor:pointer}.pipeline-card small{opacity:.75}.pipeline-card:hover{border-color:var(--g-red,#d23128)}
