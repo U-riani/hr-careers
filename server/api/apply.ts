@@ -3,6 +3,8 @@ import { AppError, one, rows, run, uid, now, getCatalog, getSettings, errorRespo
 import { ensureSeed } from "@/lib/gtex-seed";
 import { calculateScore, normalizePhone, preferredWorksites, type Question } from "@/lib/gtex-model";
 import { rateLimit } from "@/server/rate-limit";
+import { guestTrackingEnabled, trackingOrigin } from "@/server/notifications";
+import { verificationSchema, checkContact, consumeContact, sendTrackingLink, type GuestSnapshot } from "@/server/guest-tracking";
 
 const nullableID=z.string().max(100).nullable();
 const schema=z.object({
@@ -11,6 +13,7 @@ const schema=z.object({
  preferences:z.array(z.object({city_id:z.string().max(100),location_id:nullableID,preferred_branch_id:nullableID})).max(30),
  answers:z.record(z.string().max(100),z.string().max(700)),comment:z.string().max(1000).default(""),linkedin:z.string().max(400).default(""),
  source:z.enum(["website","facebook","instagram","linkedin","recommendation","jobs","other"]).default("website"),
+ notification_sms:z.boolean().default(false), notification_email:z.boolean().default(false), sms_proof:verificationSchema.optional(), email_proof:verificationSchema.optional(),
  consent:z.literal(true),consent_version:z.string().max(80),token:z.string().uuid(),website:z.string().max(200).default(""),
 });
 async function validateCV(file:File){
@@ -59,9 +62,18 @@ export async function POST(request: Request, clientIp: string | undefined) {
     rateLimit("phone:" + phone, 8);
     if (clientIp) rateLimit("ip:" + clientIp, 40);
 
+    const tracking = guestTrackingEnabled();
+    let smsTo = "", emailTo = "";
+    if (tracking) {
+      trackingOrigin();
+      if (!data.notification_sms && !data.notification_email) throw new AppError(400, "აირჩიეთ შეტყობინების მინიმუმ ერთი მეთოდი.");
+      if (data.notification_sms) smsTo = checkContact("sms",phone,data.sms_proof);
+      if (data.notification_email) emailTo = checkContact("email",data.email,data.email_proof);
+    }
     const upload = form?.get("cv");
     const cv = upload instanceof File && upload.size > 0 ? await validateCV(upload) : null;
-    return transaction(() => {
+    let createdId = "";
+    const response = transaction(() => {
       const existing = getReceipt(data.token, data.vacancy_id, phone);
       if (existing) return Response.json(existing, { headers: noStore });
 
@@ -153,8 +165,24 @@ export async function POST(request: Request, clientIp: string | undefined) {
       }
       run("INSERT INTO application_status_history(id,application_id,to_status,actor,created_at) VALUES (?,?,'new','კანდიდატი',?)",
         uid(), id, stamp);
+      if (tracking) {
+        if (smsTo && data.sms_proof) consumeContact(data.sms_proof);
+        if (emailTo && data.email_proof) consumeContact(data.email_proof);
+        const snapshot: GuestSnapshot = { reference, vacancy:vacancy.title, full_name:data.full_name, phone, email:data.email, applied_at:stamp, comment:data.comment, linkedin:vacancy.linkedin_enabled?data.linkedin:"", source:data.source, preferences, answers:scoredAnswers.map(a=>({prompt:a.prompt,answer:a.answer})), cv:cv?.name||"" };
+        run("INSERT INTO guest_application_access(application_id,snapshot,sms_destination,email_destination) VALUES (?,?,?,?)",id,JSON.stringify(snapshot),smsTo,emailTo);
+        createdId=id;
+      }
       return Response.json({ reference }, { status: 201, headers: noStore });
     });
+    if (createdId) {
+      const delivery = await Promise.allSettled([
+        ...(smsTo ? [sendTrackingLink(createdId,"sms",smsTo)] : []),
+        ...(emailTo ? [sendTrackingLink(createdId,"email",emailTo)] : []),
+      ]);
+      const reference = (await response.json() as {reference:string}).reference;
+      return Response.json({reference, notificationFailed:delivery.some(r=>r.status==="rejected"||!r.value)}, {status:201,headers:noStore});
+    }
+    return response;
   } catch (error) {
     return errorResponse(error);
   }
