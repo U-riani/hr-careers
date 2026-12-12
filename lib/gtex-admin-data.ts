@@ -41,8 +41,11 @@ export async function visibleCatalog(actor:AdminActor):Promise<Catalog>{
  const branches=c.branches.filter(b=>actor.branchIds.includes(b.id)),ids=new Set(branches.map(b=>b.id));
  return {...c,branches,vacancies:c.vacancies.filter(v=>v.worksites.some(w=>w.branch_id&&ids.has(w.branch_id))).map(v=>({...v,worksites:v.worksites.filter(w=>w.branch_id&&ids.has(w.branch_id))}))};
 }
-export async function reports(actor:AdminActor){
- const scoped=scope(actor),s={...scoped,sql:"("+scoped.sql+") AND a.is_test=0"},today=new Date(new Date(Date.now()+4*3600_000).toISOString().slice(0,10)+"T00:00:00+04:00").toISOString();
+export async function reports(actor:AdminActor,params=new URLSearchParams()){
+ const scoped=scope(actor),conditions=["("+scoped.sql+")","a.is_test=0"],args:unknown[]=[...scoped.args];
+ for(const key of ["from","to"] as const){const value=params.get(key);if(!value)continue;if(!/^\d{4}-\d{2}-\d{2}$/.test(value)||!Number.isFinite(+new Date(value+"T00:00:00+04:00")))throw new AppError(400,"არასწორი თარიღი.");const date=new Date(value+"T00:00:00+04:00");conditions.push(key==="from"?"a.applied_at>=?":"a.applied_at<?");args.push(new Date(+date+(key==="to"?86400_000:0)).toISOString());}
+ if(params.get("from")&&params.get("to")&&params.get("from")!>params.get("to")!)throw new AppError(400,"არასწორი თარიღის დიაპაზონი.");
+ const s={sql:conditions.join(" AND "),args},today=new Date(new Date(Date.now()+4*3600_000).toISOString().slice(0,10)+"T00:00:00+04:00").toISOString();
  const week=new Date(Date.now()-7*86400_000).toISOString(),month=new Date(Date.now()-30*86400_000).toISOString();
  const [summary,pipeline,city,locations,branches,brands,sources,vacancies,interview,firstContact,fill]=await Promise.all([
   one<Record<string,number>>("SELECT COUNT(*) total, COALESCE(SUM(CASE WHEN a.applied_at>=? THEN 1 ELSE 0 END),0) today,COALESCE(SUM(CASE WHEN a.applied_at>=? THEN 1 ELSE 0 END),0) week,COALESCE(SUM(CASE WHEN a.applied_at>=? THEN 1 ELSE 0 END),0) month,COALESCE(SUM(a.status='shortlist'),0) shortlist,COALESCE(SUM(a.assigned_branch_id IS NULL),0) unassigned FROM applications a WHERE "+s.sql,today,week,month,...s.args),
@@ -53,11 +56,16 @@ export async function reports(actor:AdminActor){
   rows<{name:string;count:number}>("SELECT COALESCE(br.name,'გაუნაწილებელი') name,COUNT(*) count FROM applications a LEFT JOIN branches b ON b.id=a.assigned_branch_id LEFT JOIN brands br ON br.id=b.brand_id WHERE "+s.sql+" GROUP BY 1 ORDER BY count DESC",...s.args),
   rows<{name:string;count:number}>("SELECT a.source name,COUNT(*) count FROM applications a WHERE "+s.sql+" GROUP BY a.source ORDER BY count DESC",...s.args),
   rows<{name:string;count:number}>("SELECT v.title name,COUNT(*) count FROM applications a JOIN vacancies v ON v.id=a.vacancy_id WHERE "+s.sql+" GROUP BY v.id ORDER BY count DESC",...s.args),
-  one<{planned:number;invited:number;interviewed:number}>("SELECT COALESCE(SUM(EXISTS(SELECT 1 FROM interviews i WHERE i.application_id=a.id AND i.status='planned' AND i.date_time>=?)),0) planned,COALESCE(SUM(EXISTS(SELECT 1 FROM communications c WHERE c.application_id=a.id AND c.status='sent')),0) invited,COALESCE(SUM(EXISTS(SELECT 1 FROM interviews i WHERE i.application_id=a.id AND i.status='completed')),0) interviewed FROM applications a WHERE "+s.sql,now(),...s.args),
+  one<{planned:number;invited:number;interviewed:number}>("SELECT COALESCE(SUM(EXISTS(SELECT 1 FROM interviews i WHERE i.application_id=a.id AND i.status='planned' AND i.date_time>=?)),0) planned,COALESCE(SUM(EXISTS(SELECT 1 FROM application_status_history h WHERE h.application_id=a.id AND h.to_status IN ('invited','interview')) OR a.status IN ('invited','interview')),0) invited,COALESCE(SUM(EXISTS(SELECT 1 FROM interviews i WHERE i.application_id=a.id AND i.status='completed')),0) interviewed FROM applications a WHERE "+s.sql,now(),...s.args),
   one<{days:number|null}>("SELECT AVG(julianday((SELECT MIN(c.sent_at) FROM communications c WHERE c.application_id=a.id AND c.status='sent'))-julianday(a.applied_at)) days FROM applications a WHERE "+s.sql,...s.args),
   one<{days:number|null}>("SELECT AVG(julianday((SELECT MIN(h.created_at) FROM application_status_history h WHERE h.application_id=a.id AND h.to_status='hired'))-julianday(v.published_at)) days FROM applications a JOIN vacancies v ON v.id=a.vacancy_id WHERE "+s.sql,...s.args),
  ]);
- return {summary:summary||{},pipeline,city,locations,branches,brands,sources,vacancies,interview:interview||{planned:0,invited:0,interviewed:0},firstContact:firstContact?.days??null,fillDays:fill?.days??null};
+ const milestones=rows<{name:string;count:number}>(`WITH stages(name) AS (VALUES ('review'),('shortlist'),('invited'),('interview'),('offer'),('hired')) SELECT stages.name,COUNT(DISTINCT a.id) count FROM stages LEFT JOIN applications a ON (`+s.sql+`) AND (a.status=stages.name OR EXISTS(SELECT 1 FROM application_status_history h WHERE h.application_id=a.id AND h.to_status=stages.name)) GROUP BY stages.name`,...s.args);
+ const hires=one<{count:number;days:number|null}>("SELECT COUNT(*) count,AVG(julianday((SELECT MIN(h.created_at) FROM application_status_history h WHERE h.application_id=a.id AND h.to_status='hired'))-julianday(a.applied_at)) days FROM applications a WHERE a.status='hired' AND "+s.sql,...s.args);
+ const attendance=one<{completed:number;no_show:number;cancelled:number}>("SELECT COALESCE(SUM(i.status='completed'),0) completed,COALESCE(SUM(i.status='no_show'),0) no_show,COALESCE(SUM(i.status='cancelled'),0) cancelled FROM interviews i JOIN applications a ON a.id=i.application_id WHERE "+s.sql,...s.args);
+ const fulfillment=rows<{name:string;openings:number|null;hired:number}>("SELECT v.title name,v.openings,COALESCE(SUM(a.status='hired'),0) hired FROM applications a JOIN vacancies v ON v.id=a.vacancy_id WHERE "+s.sql+" GROUP BY v.id ORDER BY v.title",...s.args);
+ const deliveries=rows<{name:string;count:number}>("SELECT j.channel||' · '||j.status name,COUNT(*) count FROM recruitment_notification_jobs j JOIN applications a ON a.id=j.application_id WHERE "+s.sql+" GROUP BY 1 ORDER BY 1",...s.args);
+ return {summary:summary||{},milestones,hires:hires?.count||0,timeToHire:hires?.days??null,attendance:attendance||{completed:0,no_show:0,cancelled:0},fulfillment,deliveries,pipeline,city,locations,branches,brands,sources,vacancies,interview:interview||{planned:0,invited:0,interviewed:0},firstContact:firstContact?.days??null,fillDays:fill?.days??null};
 }
 export async function overview(actor:AdminActor){
  const [catalog,settings,templates,stats,applications,users,permissions,auditLog]=await Promise.all([
@@ -125,4 +133,12 @@ export async function interviewSchedule(actor:AdminActor,params:URLSearchParams)
  const where=["("+s.sql+")","i.date_time>=?","i.date_time<?"],args:unknown[]=[...s.args,from.toISOString(),new Date(+end+86400_000).toISOString()];
  if(status){if(!["planned","completed","cancelled","no_show"].includes(status))throw new AppError(400,"არასწორი სტატუსი.");where.push("i.status=?");args.push(status);}
  return rows("SELECT i.id,i.application_id,i.date_time,i.location,i.interviewer,i.status,i.candidate_response,a.reference,a.full_name,a.is_test,v.title AS vacancy_title FROM interviews i JOIN applications a ON a.id=i.application_id JOIN vacancies v ON v.id=a.vacancy_id WHERE "+where.join(" AND ")+" ORDER BY i.date_time,i.id LIMIT 1000",...args);
+}
+
+export async function reportExport(actor:AdminActor,params:URLSearchParams){
+ const r=await reports(actor,params);
+ const lines:unknown[][]=[["Section","Metric","Value"],["Summary","Applications",r.summary.total||0],["Summary","Hired (current)",r.hires],["Summary","Average application-to-hire days",r.timeToHire??""],["Summary","Average vacancy publication-to-hire days",r.fillDays??""],["Attendance","Completed",r.attendance.completed],["Attendance","No show",r.attendance.no_show],["Attendance","Cancelled",r.attendance.cancelled]];
+ for(const [section,items] of [["Milestones",r.milestones],["Pipeline",r.pipeline],["City",r.city],["Brand",r.brands],["Branch",r.branches],["Source",r.sources],["Vacancy",r.vacancies],["Automatic notifications",r.deliveries]] as const)for(const row of items)lines.push([section,row.name,row.count]);
+ for(const row of r.fulfillment){lines.push(["Vacancy openings",row.name,row.openings??""]);lines.push(["Vacancy hired in scope",row.name,row.hired]);}
+ return new Response("\uFEFF"+lines.map(row=>row.map(csvEscape).join(",")).join("\r\n"),{headers:{"Content-Type":"text/csv; charset=utf-8","Content-Disposition":"attachment; filename=gtex-recruitment-summary.csv","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
 }
