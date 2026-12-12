@@ -15,6 +15,7 @@ const env = { ...process.env, HOST: "127.0.0.1", PUBLIC_ORIGIN: "", TRUSTED_PROX
   RESEND_API_KEY: "", EMAIL_FROM: "", GTEX_GUEST_TRACKING_ENABLED: "false", GOSMS_API_KEY: "", GMAIL_REFRESH_TOKEN: "" };
 const node = process.execPath;
 const dev = process.argv.includes("--dev");
+const guest = process.argv.includes("--guest");
 const envFlag = "--env-file-if-exists=.env";
 let child;
 let logs = "";
@@ -34,10 +35,11 @@ try {
   const port = await freePort();
   const base = "http://127.0.0.1:" + port;
   env.PORT = String(port);
+  if(guest) Object.assign(env,{GTEX_GUEST_TRACKING_ENABLED:"true",GTEX_TRACKING_ORIGIN:base,GTEX_VERIFICATION_SECRET:"a".repeat(64),GTEX_TEST_INBOX:join(dataDir,"inbox.jsonl"),GOSMS_API_KEY:"synthetic-test-key",GOSMS_SENDER:"TEST",GMAIL_ADDRESS:"sender@example.test",GMAIL_CLIENT_ID:"synthetic",GMAIL_CLIENT_SECRET:"synthetic",GMAIL_REFRESH_TOKEN:"synthetic-test-token"});
   execFileSync(node, [envFlag, "scripts/admin-password.mjs", email], {
     env, input: password + "\n", stdio: ["pipe", "pipe", "pipe"], timeout: 30000,
   });
-  child = spawn(node, [envFlag, "scripts/start.mjs", ...(dev ? ["--dev"] : [])], { env, stdio: ["ignore", "pipe", "pipe"] });
+  child = spawn(node, [envFlag, ...(guest ? ["--import","./tests/mock-notifications.mjs"] : []), "scripts/start.mjs", ...(dev ? ["--dev"] : [])], { env, stdio: ["ignore", "pipe", "pipe"] });
   child.stdout.on("data", chunk => { logs += chunk; });
   child.stderr.on("data", chunk => { logs += chunk; });
   let spawnError;
@@ -113,7 +115,7 @@ try {
   assert.equal(logout.status, 303);
   assert.equal((await request("/api/admin?view=overview", { headers: { Cookie: cookie } })).status, 403);
 
-  execFileSync(node, ["tests/smoke-api.mjs", base], { env, stdio: "inherit", timeout: 30000 });
+  execFileSync(node, guest ? ["tests/guest-smoke.mjs",base,env.GTEX_TEST_INBOX] : ["tests/smoke-api.mjs", base], { env, stdio: "inherit", timeout: 30000 });
   console.log("PASS: " + (dev ? "development" : "production") + " SSR CSS, fonts, health, routes, admin access, session lifecycle and application smoke tests.");
 } catch (error) {
   console.error(logs);
