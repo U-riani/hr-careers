@@ -1,4 +1,5 @@
 import { getCandidate, candidateProfile, candidateApplications } from "./candidate-accounts";
+import { workspace } from "./candidate-workspace";
 import { candidateNotifications } from "./candidate-notifications";
 import { getAdmin } from "@/lib/gtex-auth";
 import { guestTrackingEnabled, channelReady } from "./notifications";
@@ -40,8 +41,8 @@ async function loadPageContent(request: Request,account:ReturnType<typeof getCan
   };
   const notFound: Page = { status: 404, title: "გვერდი ვერ მოიძებნა | GTEX", view: { kind: "not-found", email } };
 
-  if(pathname==="/profile"||pathname==="/profile/applications"||pathname==="/profile/notifications"||pathname==="/profile/preferences"||pathname==="/login"||pathname==="/register"||pathname==="/forgot-password"){
-    if(account&&pathname!=="/forgot-password")return {status:200,title:"ჩემი პროფილი | GTEX",private:true,view:{kind:"candidate-profile",email,profile:candidateProfile(account),applications:candidateApplications(account.id),inbox:candidateNotifications(account.id),selectedReference:param("ref"),initialTab:pathname==="/profile/applications"?"applications":pathname==="/profile/notifications"?"notifications":pathname==="/profile/preferences"?"preferences":"profile",saved:param("saved")==="1"}};
+  if(pathname==="/profile"||pathname==="/profile/applications"||pathname==="/profile/notifications"||pathname==="/profile/preferences"||pathname==="/profile/cv"||pathname==="/profile/saved"||pathname==="/profile/details"||pathname==="/login"||pathname==="/register"||pathname==="/forgot-password"){
+    if(account&&pathname!=="/forgot-password")return {status:200,title:"ჩემი პროფილი | GTEX",private:true,view:{kind:"candidate-profile",email,profile:candidateProfile(account),applications:candidateApplications(account.id),inbox:candidateNotifications(account.id),workspace:workspace(account.id),selectedReference:param("ref"),initialTab:pathname==="/profile/applications"?"applications":pathname==="/profile/notifications"?"notifications":pathname==="/profile/preferences"?"preferences":pathname==="/profile/cv"?"cv":pathname==="/profile/saved"?"saved":pathname==="/profile/details"?"profile":"overview",saved:param("saved")==="1"}};
     const mode=pathname==="/register"?"register":pathname==="/forgot-password"?"reset":"login";
     return {status:200,title:"კანდიდატის სივრცე | GTEX",private:true,view:{kind:"candidate-auth",mode,email,consentVersion:settings.privacy_version,emailReady:channelReady("email")}};
   }
@@ -71,7 +72,7 @@ async function loadPageContent(request: Request,account:ReturnType<typeof getCan
       description: vacancy.summary,
       view: {
         kind: apply ? "apply" : "vacancy", catalog, vacancy, city: param("city"), location: param("location"), email,
-        settings: { privacy_version: settings.privacy_version, retention_days: settings.retention_days, guest_tracking:guestTrackingEnabled()?"1":"0", sms_ready:channelReady("sms")?"1":"0", email_ready:channelReady("email")?"1":"0" },
+        settings: { profile_cv_version:account?workspace(account.id).cv?.version_id||"":"",profile_cv_name:account?workspace(account.id).cv?.original_name||"":"",vacancy_saved:account&&workspace(account.id).saved.some(x=>x.id===vacancy.id)?"1":"0",privacy_version: settings.privacy_version, retention_days: settings.retention_days, guest_tracking:guestTrackingEnabled()?"1":"0", sms_ready:channelReady("sms")?"1":"0", email_ready:channelReady("email")?"1":"0" },
       },
     };
   }
