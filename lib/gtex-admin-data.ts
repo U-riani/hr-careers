@@ -4,10 +4,13 @@ import { scope,assertApplication,audit,requireSuper } from "./gtex-auth";
 import { type AdminActor,type Application,type Catalog,type Template,type Preference,prettyPreference,label,PIPELINE,SOURCES,csvEscape } from "./gtex-model";
 
 type RawApplication=Omit<Application,"preferences">&{preferences_json:string};
-const appColumns="a.id,a.reference,a.candidate_id,a.vacancy_id,v.title AS vacancy_title,a.full_name,a.phone,a.email,a.status,a.score,a.score_json,a.source,a.comment,a.linkedin,a.assigned_branch_id,a.favorite,a.rating,a.consent_version,a.applied_at,a.updated_at, CASE WHEN EXISTS(SELECT 1 FROM candidate_files f WHERE f.application_id=a.id) THEN 1 ELSE 0 END AS has_cv, (SELECT MAX(sent_at) FROM communications c WHERE c.application_id=a.id AND c.status='sent') AS last_contact, (SELECT answer FROM application_answers aa WHERE aa.application_id=a.id AND aa.prompt LIKE '%გამოცდილება%' LIMIT 1) AS experience, (SELECT json_group_array(json_object('city_id',p.city_id,'location_id',p.location_id,'preferred_branch_id',p.preferred_branch_id,'city_name',p.city_name,'location_name',p.location_name,'branch_name',p.branch_name)) FROM application_location_preferences p WHERE p.application_id=a.id) AS preferences_json";
+const appColumns="a.id,a.reference,a.is_test,a.candidate_id,a.vacancy_id,v.title AS vacancy_title,a.full_name,a.phone,a.email,a.status,a.score,a.score_json,a.source,a.comment,a.linkedin,a.assigned_branch_id,a.favorite,a.rating,a.consent_version,a.applied_at,a.updated_at, CASE WHEN EXISTS(SELECT 1 FROM candidate_files f WHERE f.application_id=a.id) THEN 1 ELSE 0 END AS has_cv, (SELECT MAX(sent_at) FROM communications c WHERE c.application_id=a.id AND c.status='sent') AS last_contact, (SELECT answer FROM application_answers aa WHERE aa.application_id=a.id AND aa.prompt LIKE '%გამოცდილება%' LIMIT 1) AS experience, (SELECT json_group_array(json_object('city_id',p.city_id,'location_id',p.location_id,'preferred_branch_id',p.preferred_branch_id,'city_name',p.city_name,'location_name',p.location_name,'branch_name',p.branch_name)) FROM application_location_preferences p WHERE p.application_id=a.id) AS preferences_json";
 function shapeApp(a:RawApplication):Application{const {preferences_json,...app}=a;let preferences:Preference[]=[];try{preferences=JSON.parse(preferences_json||"[]")}catch{}return {...app,preferences};}
-function buildWhere(actor:AdminActor,params:URLSearchParams){
+function buildWhere(actor:AdminActor,params:URLSearchParams,exportAll=false){
  const s=scope(actor),parts=[s.sql],args:unknown[]=[...s.args];const get=(k:string)=>params.get(k)?.trim()||"";
+ if(exportAll||!process.argv.includes("--dev"))parts.push("a.is_test=0");
+ else if(get("test")==="yes")parts.push("a.is_test=1");
+ else if(get("test")==="no")parts.push("a.is_test=0");
  const keyword=get("q");if(keyword){parts.push("(a.full_name LIKE ? OR a.phone LIKE ? OR a.reference LIKE ?)");args.push("%"+keyword.slice(0,100)+"%","%"+keyword.slice(0,100)+"%","%"+keyword.slice(0,100)+"%");}
  for(const [key,col] of [["vacancy","vacancy_id"],["status","status"],["assigned","assigned_branch_id"]] as const){
   const v=get(key);if(v){if(key==="assigned"&&v==="unassigned"){parts.push("a.assigned_branch_id IS NULL");}else{parts.push("a."+col+"=?");args.push(v);}}
@@ -22,7 +25,7 @@ function buildWhere(actor:AdminActor,params:URLSearchParams){
  if(get("favorite")==="1")parts.push("a.favorite=1");return {sql:parts.join(" AND "),args};
 }
 export async function listApplications(actor:AdminActor,params:URLSearchParams,exportAll=false){
- const w=buildWhere(actor,params),offset=exportAll?0:Math.max(0,Math.min(10000,Math.floor(Number(params.get("offset"))||0))),limit=exportAll?5000:100;
+ const w=buildWhere(actor,params,exportAll),offset=exportAll?0:Math.max(0,Math.min(10000,Math.floor(Number(params.get("offset"))||0))),limit=exportAll?5000:100;
  const order=params.get("sort")==="score"?"a.score DESC,a.applied_at DESC":"a.applied_at DESC";
  const [list,count]=await Promise.all([
   rows<RawApplication>("SELECT "+appColumns+" FROM applications a JOIN vacancies v ON v.id=a.vacancy_id WHERE "+w.sql+" ORDER BY "+order+" LIMIT ? OFFSET ?",...w.args,limit,offset),
@@ -36,7 +39,7 @@ export async function visibleCatalog(actor:AdminActor):Promise<Catalog>{
  return {...c,branches,vacancies:c.vacancies.filter(v=>v.worksites.some(w=>w.branch_id&&ids.has(w.branch_id))).map(v=>({...v,worksites:v.worksites.filter(w=>w.branch_id&&ids.has(w.branch_id))}))};
 }
 export async function reports(actor:AdminActor){
- const s=scope(actor),today=new Date(new Date(Date.now()+4*3600_000).toISOString().slice(0,10)+"T00:00:00+04:00").toISOString();
+ const scoped=scope(actor),s={...scoped,sql:"("+scoped.sql+") AND a.is_test=0"},today=new Date(new Date(Date.now()+4*3600_000).toISOString().slice(0,10)+"T00:00:00+04:00").toISOString();
  const week=new Date(Date.now()-7*86400_000).toISOString(),month=new Date(Date.now()-30*86400_000).toISOString();
  const [summary,pipeline,city,locations,branches,brands,sources,vacancies,interview,firstContact,fill]=await Promise.all([
   one<Record<string,number>>("SELECT COUNT(*) total, COALESCE(SUM(CASE WHEN a.applied_at>=? THEN 1 ELSE 0 END),0) today,COALESCE(SUM(CASE WHEN a.applied_at>=? THEN 1 ELSE 0 END),0) week,COALESCE(SUM(CASE WHEN a.applied_at>=? THEN 1 ELSE 0 END),0) month,COALESCE(SUM(a.status='shortlist'),0) shortlist,COALESCE(SUM(a.assigned_branch_id IS NULL),0) unassigned FROM applications a WHERE "+s.sql,today,week,month,...s.args),
