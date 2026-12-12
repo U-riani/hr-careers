@@ -1,4 +1,5 @@
 "use client";
+import { useCandidate } from "@/web/candidate-context";
 import { useState,useRef,useMemo,type FormEvent } from "react";
 import { MapPin,CheckCircle2,FileUp,ShieldCheck,AlertCircle,X,Loader2 } from "lucide-react";
 import { type Catalog,type Vacancy,type Settings,type Preference,type Location,locationIncludes,preferredWorksites,normalizePhone,SOURCES,EMPLOYMENT,SCHEDULES,label } from "@/lib/gtex-model";
@@ -8,7 +9,8 @@ export function ApplyForm({catalog:c,vacancy:v,settings,initialCity="",initialLo
  function eligibleLocations(city:string){return c.locations.filter(l=>l.city_id===city&&v.worksites.some(w=>w.city_id===city&&locationIncludes(c.locations,l.id,w.location_id)));}
  function defaultLocations(city:string,preferred=""){const options=eligibleLocations(city);return options.some(l=>l.id===preferred)?[preferred]:options.length===1?[options[0].id]:options.length===0&&city?["all"]:[];}
  const [city,setCity]=useState(defaultCity),[selected,setSelected]=useState<string[]>(()=>defaultLocations(defaultCity,initialLocation)),[branches,setBranches]=useState<Record<string,string>>({});
- const [name,setName]=useState(""),[phone,setPhone]=useState(""),[email,setEmail]=useState(""),[comment,setComment]=useState(""),[linkedin,setLinkedin]=useState(""),[source,setSource]=useState("website"),[answers,setAnswers]=useState<Record<string,string>>({}),[consent,setConsent]=useState(false),[honey,setHoney]=useState("");
+ const candidate=useCandidate();
+ const [name,setName]=useState(candidate?.full_name||""),[phone,setPhone]=useState(candidate?.phone||""),[email,setEmail]=useState(candidate?.email||""),[comment,setComment]=useState(""),[linkedin,setLinkedin]=useState(""),[source,setSource]=useState("website"),[answers,setAnswers]=useState<Record<string,string>>({}),[consent,setConsent]=useState(false),[honey,setHoney]=useState("");
  const [cv,setCv]=useState<File|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false),[fieldError,setFieldError]=useState("");
  const tracking=settings.guest_tracking==="1";
  const [sms,setSms]=useState(false),[mail,setMail]=useState(false),[smsProof,setSmsProof]=useState({id:"",code:""}),[mailProof,setMailProof]=useState({id:"",code:""}),[codeBusy,setCodeBusy]=useState(false),[codeNotice,setCodeNotice]=useState("");
@@ -41,6 +43,7 @@ export function ApplyForm({catalog:c,vacancy:v,settings,initialCity="",initialLo
   }catch(e){setError(e instanceof Error?e.message:"დაფიქსირდა შეცდომა.");setTimeout(()=>errorRef.current?.focus(),0);}finally{setBusy(false);}
  }
  return <form onSubmit={send} className="application-form">
+  {candidate?<div className="info-banner">განაცხადი შეინახება შენს პროფილში.</div>:<div className="info-banner">შეგიძლია განაცხადი რეგისტრაციის გარეშე გააგზავნო, ან <a href="/login">შეხვიდე ანგარიშში</a>.</div>}
   <section className="form-card"><div className="form-section-heading"><span className="form-step"><MapPin size={21}/></span><div><h2>სასურველი სამუშაო ლოკაცია</h2><p>აირჩიე შენთვის მოსახერხებელი მდებარეობა.</p></div></div>
    {v.format==="remote"&&!cities.length?<div className="info-banner"><CheckCircle2 size={20}/> ეს ვაკანსია დისტანციურია — ლოკაციის არჩევა საჭირო არ არის.</div>:<>
     <label className="field"><span>ქალაქი {v.format!=="remote"&&<b className="required">*</b>}</span><select value={city} onChange={e=>changeCity(e.target.value)} required={v.format!=="remote"}><option value="">აირჩიე ქალაქი</option>{cities.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
