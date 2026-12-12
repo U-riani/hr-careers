@@ -25,10 +25,10 @@ export function updateInterviewNotifications(interview:Interview,previous:{date_
 export function processInterviewReminders(){
  transaction(()=>{
   const timestamp=Date.now();
-  const due=rows<{id:string;interview_id:string;date_time:string;application_id:string;status:string;actual_date:string;application_status:string;is_test:number}>("SELECT r.id,r.interview_id,r.date_time,i.application_id,i.status,i.date_time AS actual_date,a.status AS application_status,a.is_test FROM interview_reminders r JOIN interviews i ON i.id=r.interview_id JOIN applications a ON a.id=i.application_id WHERE r.status='queued' AND r.due_at<=? ORDER BY r.due_at LIMIT 50",timestamp);
+  const due=rows<{id:string;interview_id:string;date_time:string;application_id:string;status:string;actual_date:string;application_status:string;is_test:number;candidate_response:string}>("SELECT r.id,r.interview_id,r.date_time,i.application_id,i.status,i.date_time AS actual_date,i.candidate_response,a.status AS application_status,a.is_test FROM interview_reminders r JOIN interviews i ON i.id=r.interview_id JOIN applications a ON a.id=i.application_id WHERE r.status='queued' AND r.due_at<=? ORDER BY r.due_at LIMIT 50",timestamp);
   const local=process.argv.includes("--dev")&&["127.0.0.1","localhost","::1"].includes(process.env.HOST||"127.0.0.1")&&!process.env.PUBLIC_ORIGIN&&!process.env.TRUSTED_PROXY_IPS;
   for(const r of due){
-   const valid=r.status==="planned"&&r.actual_date===r.date_time&&new Date(r.date_time).getTime()>timestamp&&!["hired","rejected","withdrawn"].includes(r.application_status)&&(local||r.is_test!==1);
+   const valid=r.status==="planned"&&r.candidate_response!=="declined"&&r.actual_date===r.date_time&&new Date(r.date_time).getTime()>timestamp&&!["hired","rejected","withdrawn"].includes(r.application_status)&&(local||r.is_test!==1);
    run("UPDATE interview_reminders SET status=? WHERE id=? AND status='queued'",valid?"processed":"cancelled",r.id);
    if(!valid)continue;
    recordCandidateNotification(r.application_id,r.id,"გასაუბრების შეხსენება");
