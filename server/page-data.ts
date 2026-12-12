@@ -80,7 +80,7 @@ export async function loadPage(request: Request): Promise<Page> {
     const valid = /^GTX-[A-F0-9]{10}$/.test(ref) && one("SELECT 1 FROM applications WHERE reference=?", ref);
     return {
       status: 200, title: "განაცხადი მიღებულია | GTEX", private: true,
-      view: { kind: "receipt", ref: valid ? ref : "", email },
+      view: { kind: "receipt", ref: valid ? ref : "", email, tracking:guestTrackingEnabled(), notificationFailed:param("notification")==="failed" },
     };
   }
 
