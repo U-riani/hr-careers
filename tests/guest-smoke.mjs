@@ -41,3 +41,47 @@ assert.equal((await request("/api/admin",{headers:{Cookie:cookie}})).status,403)
 const logout=await request("/api/guest/logout",{method:"POST",redirect:"manual",headers:{Origin:base,Cookie:cookie}});
 assert.equal(logout.status,303);assert.ok(!(await (await request("/track",{headers:{Cookie:cookie}})).text()).includes(data.full_name));
 console.log("PASS: mandatory notification selection, SMS/email verification, dual delivery, private guest access and one-time links.");
+
+const password="SyntheticCandidate2026!",newPassword="SyntheticCandidate2027!";
+const candidatePost=(route,body,cookie="")=>request("/api/candidate/"+route,{method:"POST",headers:{Origin:base,"Content-Type":"application/json",Cookie:cookie},body:JSON.stringify(body)});
+async function accountCode(route,address){
+ const r=await candidatePost(route,{channel:"email",destination:address});assert.equal(r.status,200);
+ return {id:(await r.json()).id,code:messages().filter(m=>m.channel==="email").at(-1).text.match(/\b\d{6}\b/)[0]};
+}
+const reg={email,full_name:"Registered Test Candidate",phone:"+995599123457",password,confirm:password,consent:true,consent_version:settings.privacy_version};
+assert.equal((await candidatePost("register",{...reg,proof:{id:mailId,code:code("email")}})).status,400,"Application proof cannot register an account");
+const proof=await accountCode("register-code",email);
+const registered=await candidatePost("register",{...reg,proof});
+assert.equal(registered.status,200,await registered.text());
+const accountCookie=registered.headers.get("set-cookie").split(";")[0];
+assert.match(accountCookie,/gtex_candidate=/);
+let profile=await request("/profile/applications",{headers:{Cookie:accountCookie}});
+assert.match(profile.headers.get("cache-control"),/no-store/);
+let profileHtml=await profile.text();
+assert.ok(profileHtml.includes(reg.full_name));assert.ok(!profileHtml.includes(data.full_name),"Guest history must not be linked by email");
+assert.equal((await request("/api/admin",{headers:{Cookie:accountCookie}})).status,403);
+const newMail=await post("/api/guest/code",{channel:"email",destination:email});assert.equal(newMail.status,200);
+const newProof={id:(await newMail.json()).id,code:messages().filter(m=>m.channel==="email").at(-1).text.match(/\b\d{6}\b/)[0]};
+const newData={...data,full_name:reg.full_name,phone:reg.phone,comment:"Account application snapshot",token:randomUUID(),notification_email:true,email_proof:newProof};
+const accountForm=new FormData();accountForm.append("payload",JSON.stringify(newData));
+const accountApply=await request("/api/apply",{method:"POST",headers:{Origin:base,Cookie:accountCookie},body:accountForm});
+assert.equal(accountApply.status,201,await accountApply.text());
+profileHtml=await (await request("/profile/applications",{headers:{Cookie:accountCookie}})).text();
+assert.ok(profileHtml.includes(newData.comment));assert.ok(!profileHtml.includes(data.comment));
+assert.ok(!(await (await request("/profile/applications")).text()).includes(newData.comment));
+assert.equal((await candidatePost("profile",{full_name:"Updated Candidate",phone:reg.phone},accountCookie)).status,200);
+profileHtml=await (await request("/profile/applications",{headers:{Cookie:accountCookie}})).text();
+assert.ok(profileHtml.includes("Updated Candidate"));assert.ok(profileHtml.includes(reg.full_name),"Original submission snapshot survives profile edit");
+assert.equal((await candidatePost("login",{email,password:"bad-password"})).status,401);
+const signedIn=await candidatePost("login",{email,password});assert.equal(signedIn.status,200);
+const secondCookie=signedIn.headers.get("set-cookie").split(";")[0];
+const resetProof=await accountCode("reset-code",email);
+assert.equal((await candidatePost("reset",{email,password:newPassword,confirm:newPassword,proof:resetProof})).status,200);
+assert.ok(!(await (await request("/profile",{headers:{Cookie:secondCookie}})).text()).includes("Updated Candidate"));
+assert.equal((await candidatePost("login",{email,password})).status,401);
+const finalLogin=await candidatePost("login",{email,password:newPassword});assert.equal(finalLogin.status,200);
+const finalCookie=finalLogin.headers.get("set-cookie").split(";")[0];
+const finalLogout=await request("/api/candidate/logout",{method:"POST",redirect:"manual",headers:{Origin:base,Cookie:finalCookie}});
+assert.equal(finalLogout.status,303);
+assert.ok(!(await (await request("/profile",{headers:{Cookie:finalCookie}})).text()).includes("Updated Candidate"));
+console.log("PASS: verified candidate registration, independent HR access, application ownership, profile updates, login, password reset and session revocation.");
