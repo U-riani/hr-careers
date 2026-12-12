@@ -5,7 +5,8 @@ import { type Catalog,type Application,type Template,type Settings } from "@/lib
 export type RowCount={name:string;count:number};
 export type AdminStats={milestones:RowCount[];recruiterWorkload:RowCount[];hires:number;timeToHire:number|null;attendance:{completed:number;no_show:number;cancelled:number};fulfillment:{name:string;openings:number|null;hired:number}[];deliveries:RowCount[];summary:Record<string,number>;pipeline:RowCount[];city:RowCount[];locations:RowCount[];branches:RowCount[];brands:RowCount[];sources:RowCount[];vacancies:RowCount[];interview:{planned:number;invited:number;interviewed:number};firstContact:number|null;fillDays:number|null;active:number;closing:number};
 export type AppList={items:Application[];total:number;offset:number;limit:number};
-export type Overview={recruiters:{id:string;name:string;email:string}[];actor:{name:string;role:string};catalog:Catalog;settings:Settings;templates:Template[];stats:AdminStats;applications:AppList;users:AdminUser[];audit:Record<string,unknown>[];emailConfigured:boolean;smsConfigured?:boolean;recruitmentNotificationsEnabled?:boolean;localTesting?:boolean};
+import type { NotificationRule } from "@/lib/notification-rules";
+export type Overview={notificationRules:NotificationRule[];recruiters:{id:string;name:string;email:string}[];actor:{name:string;role:string};catalog:Catalog;settings:Settings;templates:Template[];stats:AdminStats;applications:AppList;users:AdminUser[];audit:Record<string,unknown>[];emailConfigured:boolean;smsConfigured?:boolean;recruitmentNotificationsEnabled?:boolean;localTesting?:boolean};
 export type AdminUser={id:string;email:string;name:string;role:string;active:number;linked:number;is_owner:boolean;branch_ids:string[]};
 export type Perform=(action:string,data:unknown)=>Promise<unknown>;
 export async function request<T=unknown>(url:string,options?:RequestInit):Promise<T>{
