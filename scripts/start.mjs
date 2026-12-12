@@ -160,13 +160,26 @@ async function maintain() {
 }
 const maintenance = setInterval(maintain, 60 * 60 * 1000);
 maintenance.unref();
+let queueBusy=false;
+async function processNotifications(){
+  if(queueBusy)return;
+  queueBusy=true;
+  try{await (await load()).processTrackingQueue();}
+  catch{console.error("GTEX notification queue maintenance paused");}
+  finally{queueBusy=false;}
+}
+const notificationTimer=setInterval(processNotifications,30_000);
+notificationTimer.unref();
 server.listen(port, host, () => {
   console.log("GTEX Careers listening on " + (publicUrl?.origin || "http://" + host + ":" + port));
   void maintain();
+  void processNotifications();
 });
 
 for (const signal of ["SIGTERM", "SIGINT"]) {
   process.once(signal, () => {
+    clearInterval(notificationTimer);
+    clearInterval(maintenance);
     server.close();
     void vite?.close();
   });
