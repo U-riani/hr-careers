@@ -100,3 +100,31 @@ if(process.argv.includes("--repeat-test")){
  assert.equal((await retry.json()).reference,repeatBody.reference,"Same submission token remains idempotent");
 }else assert.equal(repeat.status,409,"Production must reject duplicate applications even when test flag is configured");
 console.log("PASS: repeat application policy and production guard.");
+
+// Synthetic HR login: this account is provisioned in the temporary smoke-test database.
+const hrLogin=await request("/api/auth/login",{method:"POST",redirect:"manual",headers:{Origin:base},body:new URLSearchParams({email:process.env.GTEX_OWNER_EMAIL,password:"Synthetic-test-password-2026!"})});
+assert.equal(hrLogin.status,303);
+const hrCookie=hrLogin.headers.get("set-cookie").split(";")[0];
+const hrHeaders={Origin:base,Cookie:hrCookie,"Content-Type":"application/json"};
+const list=await request("/api/admin?view=applications&q="+encodeURIComponent(receipt.reference),{headers:hrHeaders});
+assert.equal(list.status,200);
+const application=(await list.json()).items.find(a=>a.reference===receipt.reference);
+assert.ok(application,"HR can access the synthetic application");
+const changeStatus=status=>request("/api/admin",{method:"POST",headers:hrHeaders,body:JSON.stringify({action:"application.status",data:{ids:[application.id],status}})});
+async function notificationDetail(){
+ const r=await request("/api/admin?view=detail&id="+encodeURIComponent(application.id),{headers:hrHeaders});
+ assert.equal(r.status,200);
+ return (await r.json()).recruitmentJobs;
+}
+assert.equal((await changeStatus("review")).status,200);
+const initialJobs=await notificationDetail();
+assert.equal(initialJobs.length,2,"Both originally verified channels receive one queued status event");
+assert.deepEqual(initialJobs.map(j=>j.channel).sort(),["email","sms"]);
+assert.equal((await changeStatus("review")).status,200);
+assert.equal((await changeStatus("shortlist")).status,200);
+assert.equal((await notificationDetail()).length,2,"Repeated and equivalent public status changes do not duplicate notifications");
+assert.equal((await changeStatus("offer")).status,200);
+const offerJobs=await notificationDetail();
+assert.equal(offerJobs.length,4,"A new public status creates a new event for each verified channel");
+assert.ok(offerJobs.filter(j=>initialJobs.some(old=>old.id===j.id)).every(j=>j.status!=="queued"),"Obsolete queued notices are cancelled");
+console.log("PASS: verified channel recruitment notifications, duplicate prevention and obsolete job cancellation.");
