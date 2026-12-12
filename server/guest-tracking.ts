@@ -128,3 +128,13 @@ export function guestApplication(request: Request) {
   if (!row) return null;
   return { snapshot:JSON.parse(row.snapshot) as GuestSnapshot,status:row.status };
 }
+
+export function logoutGuest(request: Request) {
+  try {
+    sameOrigin(request);
+    const prefix=cookieName(request)+"=";
+    const session=request.headers.get("cookie")?.split(";").map(x=>x.trim()).find(x=>x.startsWith(prefix))?.slice(prefix.length);
+    if(session && tokenPattern.test(session)) run("DELETE FROM guest_access_sessions WHERE token_hash=?",digest(session));
+    return redirect("/track",cookieName(request)+"=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"+(new URL(request.url).protocol==="https:"?"; Secure":""));
+  } catch(error) { return errorResponse(error); }
+}
