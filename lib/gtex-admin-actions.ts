@@ -1,7 +1,8 @@
 import { ownerEmail } from "@/server/identity";
+import { enqueueRecruitmentStatus } from "@/server/recruitment-notifications";
 import { channelReady, sendNotification } from "@/server/notifications";
 import { z } from "zod";
-import { AppError,rows,one,run,batch,statement,uid,now,getCatalog,getSettings,type SqlStatement } from "./gtex-db";
+import { AppError,rows,one,run,batch,statement,uid,now,getCatalog,getSettings,transaction,type SqlStatement } from "./gtex-db";
 import { requireHR,requireSuper,assertApplication,audit,auditStatement } from "./gtex-auth";
 import { type AdminActor,type Preference,type Branch,type Location,type Vacancy,type Question,PIPELINE,VACANCY_STATUSES,normalizePhone,locationIncludes,preferredWorksites,calculateScore } from "./gtex-model";
 const id=z.string().min(1).max(100),nullableId=id.nullable().default(null),active=z.number().int().min(0).max(1);
@@ -105,11 +106,20 @@ async function directorySave(actor:AdminActor,input:unknown){
  await batch([...sql,auditStatement(actor,d.id?"update":"create",d.kind,rowId,d.active?"active":"inactive")]);return {id:rowId};
 }
 async function setStatus(actor:AdminActor,ids:string[],status:string){
- if(!(status in PIPELINE))throw new AppError(400,"არასწორი სტატუსი.");
+ if(!Object.hasOwn(PIPELINE,status))throw new AppError(400,"არასწორი სტატუსი.");
  const items=await Promise.all([...new Set(ids)].map(i=>assertApplication(actor,i))),stamp=now();
- const st:SqlStatement[]=[];
- for(const a of items){if(a.status===status)continue;st.push(statement("UPDATE applications SET status=?,updated_at=? WHERE id=?",status,stamp,a.id),statement("INSERT INTO application_status_history(id,application_id,from_status,to_status,actor,created_at) VALUES (?,?,?,?,?,?)",uid(),a.id,a.status,status,actor.name,stamp),auditStatement(actor,"status","application",a.id,a.status+" → "+status));}
- await batch(st);
+ transaction(()=>{
+  for(const a of items){
+   const current=one<{status:string}>("SELECT status FROM applications WHERE id=?",a.id);
+   if(!current||current.status===status)continue;
+   if(current.status!==a.status)throw new AppError(409,"განაცხადის სტატუსი შეიცვალა. განაახლეთ გვერდი.");
+   const eventId=uid();
+   run("UPDATE applications SET status=?,updated_at=? WHERE id=?",status,stamp,a.id);
+   run("INSERT INTO application_status_history(id,application_id,from_status,to_status,actor,created_at) VALUES (?,?,?,?,?,?)",eventId,a.id,current.status,status,actor.name,stamp);
+   auditStatement(actor,"status","application",a.id,current.status+" → "+status)();
+   enqueueRecruitmentStatus(a.id,eventId,current.status,status);
+  }
+ });
 }
 async function assignBranch(actor:AdminActor,input:unknown){
  requireHR(actor);const d=parse(z.object({id,branch_id:nullableId}),input),app=await assertApplication(actor,d.id),c=await getCatalog(false),v=c.vacancies.find(x=>x.id===app.vacancy_id);
