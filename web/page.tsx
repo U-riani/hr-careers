@@ -61,7 +61,7 @@ export function SitePage({ view }: { view: PageView }) {
       );
     case "vacancy": return <VacancyPage {...view} />;
     case "apply": return <ApplyPage {...view} />;
-    case "receipt": return <ApplicationSuccessPage ref={view.ref} email={view.email} />;
+    case "receipt": return <ApplicationSuccessPage ref={view.ref} email={view.email} tracking={view.tracking} notificationFailed={view.notificationFailed} />;
     case "privacy": return <PrivacyPage settings={view.settings} />;
     case "login": return <LoginPage email={view.email} error={view.error} />;
     case "admin": return <AdminApp initial={view.initial} />;
