@@ -1,4 +1,5 @@
 import { ownerEmail } from "@/server/identity";
+import { channelReady, sendNotification } from "@/server/notifications";
 import { z } from "zod";
 import { AppError,rows,one,run,batch,statement,uid,now,getCatalog,getSettings,type SqlStatement } from "./gtex-db";
 import { requireHR,requireSuper,assertApplication,audit,auditStatement } from "./gtex-auth";
@@ -221,9 +222,9 @@ export async function adminAction(actor:AdminActor,action:string,input:unknown):
  if(action==="communication.email"){
   const d=parse(z.object({id,template_id:nullableId,subject:z.string().trim().min(1).max(200),body:z.string().trim().min(1).max(5000),confirmed:z.literal(true)}),input),a=await assertApplication(actor,d.id);
   if(!a.email)throw new AppError(400,"კანდიდატს ელფოსტა არ აქვს.");
-  if(!process.env.RESEND_API_KEY||!process.env.EMAIL_FROM)throw new AppError(503,"ელფოსტის პროვაიდერი ჯერ არ არის კონფიგურირებული.");
+  if(!channelReady("email"))throw new AppError(503,"ელფოსტის პროვაიდერი ჯერ არ არის კონფიგურირებული.");
   let providerId="";
-  try{const response=await fetch("https://api.resend.com/emails",{method:"POST",signal:AbortSignal.timeout(15_000),headers:{"Authorization":"Bearer "+process.env.RESEND_API_KEY,"Content-Type":"application/json"},body:JSON.stringify({from:process.env.EMAIL_FROM,to:[a.email],subject:d.subject,text:d.body})});const payload=await response.json() as {id?:string};if(!response.ok||!payload.id)throw new Error("Provider rejected");providerId=payload.id;}
+  try{providerId=await sendNotification("email",a.email.trim(),d.subject,d.body);}
   catch{await logCommunication(actor,d.id,"email","failed",d.template_id);throw new AppError(502,"ელფოსტა ვერ გაიგზავნა. შეამოწმეთ პროვაიდერი.");}
   await logCommunication(actor,d.id,"email","sent",d.template_id,providerId);return {};
  }
