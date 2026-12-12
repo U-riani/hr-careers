@@ -4,3 +4,7 @@ export type CandidateApplication = { snapshot:GuestSnapshot; status:string };
 export const candidateStatus = (status:string) => ({
  new:"განაცხადი მიღებულია",review:"განხილვაშია",shortlist:"განხილვაშია",invite_pending:"განხილვაშია",reserve:"განხილვაშია",invited:"გასაუბრებაზე მოწვეული",interview:"გასაუბრება დაგეგმილია",offer:"სამუშაო შეთავაზება",hired:"დასაქმებულია",rejected:"არ შეირჩა",withdrawn:"განაცხადი გაუქმებულია"
 } as Record<string,string>)[status] || "განაცხადი მიღებულია";
+
+export type CandidateNotificationPreferences={email:boolean;sms:boolean};
+export type CandidateNotification={id:string;public_status:string;created_at:string;read_at:string|null;reference:string;vacancy:string};
+export type CandidateNotificationInbox={items:CandidateNotification[];unread:number;preferences:CandidateNotificationPreferences};
