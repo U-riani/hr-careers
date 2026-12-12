@@ -3,6 +3,7 @@ import { z } from "zod";
 import { AppError, errorResponse, one, rows, run, uid, now, sameOrigin, transaction } from "@/lib/gtex-db";
 import { normalizePhone } from "@/lib/gtex-model";
 import { rateLimit } from "./rate-limit";
+import { allowTestRateLimitBypass } from "./local-testing";
 import { channelReady, guestTrackingEnabled, sendNotification, trackingOrigin, type NotificationChannel } from "./notifications";
 
 const noStore = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex, nofollow" };
@@ -33,9 +34,11 @@ export async function requestContactCode(request: Request, ip?: string, purpose:
     const { channel } = parsed.data, to = destination(channel, parsed.data.destination);
     if(purpose!=="application"&&channel!=="email")throw new AppError(400,"ელფოსტა სავალდებულოა.");
     if (!channelReady(channel)) throw new AppError(503, "არჩეული არხი ჯერ მიუწვდომელია.");
-    rateLimit("guest-code-destination:" + channel + ":" + to, 4);
-    rateLimit("guest-code-global", 200);
-    if (ip) rateLimit("guest-code-ip:" + ip, 12);
+    if(!allowTestRateLimitBypass(request,channel,to,ip)) {
+      rateLimit("guest-code-destination:" + channel + ":" + to, 4);
+      rateLimit("guest-code-global", 200);
+      if (ip) rateLimit("guest-code-ip:" + ip, 12);
+    }
     const id = uid(), code = String(randomInt(0, 1000000)).padStart(6, "0");
     run("DELETE FROM guest_contact_challenges WHERE expires_at<=?", Date.now());
     run("INSERT INTO guest_contact_challenges(id,channel,destination,code_hash,expires_at,purpose) VALUES (?,?,?,?,?,?)", id, channel, to, codeHash(id, code), Date.now()+10*60_000,purpose);
@@ -111,8 +114,10 @@ export async function recoverGuestLink(request: Request, ip?: string) {
     const ref = String(form?.get("reference")||"").trim().toUpperCase();
     if (!channel.success || !/^GTX-[A-F0-9]{10}$/.test(ref)) return redirect("/track?requested=1");
     let to: string; try { to = destination(channel.data,String(form?.get("destination")||"")); } catch { return redirect("/track?requested=1"); }
-    if (ip) rateLimit("guest-recover-ip:"+ip,15);
-    rateLimit("guest-recover-destination:"+to,4); rateLimit("guest-recover-global",200);
+    if(!allowTestRateLimitBypass(request,channel.data,to,ip)) {
+      if (ip) rateLimit("guest-recover-ip:"+ip,15);
+      rateLimit("guest-recover-destination:"+to,4); rateLimit("guest-recover-global",200);
+    }
     const row=one<{application_id:string;sms_destination:string;email_destination:string}>("SELECT g.application_id,g.sms_destination,g.email_destination FROM guest_application_access g JOIN applications a ON a.id=g.application_id WHERE a.reference=?",ref);
     if (row && to===(channel.data==="sms"?row.sms_destination:row.email_destination)) {
       try { await sendTrackingLink(row.application_id,channel.data,to); } catch { /* generic response */ }
