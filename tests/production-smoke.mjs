@@ -12,7 +12,7 @@ const email = "smoke-owner@example.test";
 const password = "Synthetic-test-password-2026!";
 const env = { ...process.env, HOST: "127.0.0.1", PUBLIC_ORIGIN: "", TRUSTED_PROXY_IPS: "",
   GTEX_DATA_DIR: dataDir, GTEX_OWNER_EMAIL: email, GTEX_OWNER_NAME: "Smoke Test",
-  RESEND_API_KEY: "", EMAIL_FROM: "" };
+  RESEND_API_KEY: "", EMAIL_FROM: "", GTEX_GUEST_TRACKING_ENABLED: "false", GOSMS_API_KEY: "", GMAIL_REFRESH_TOKEN: "" };
 const node = process.execPath;
 const dev = process.argv.includes("--dev");
 const envFlag = "--env-file-if-exists=.env";
