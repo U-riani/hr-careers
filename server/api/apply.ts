@@ -3,6 +3,8 @@ import { AppError, one, rows, run, uid, now, getCatalog, getSettings, errorRespo
 import { ensureSeed } from "@/lib/gtex-seed";
 import { calculateScore, normalizePhone, preferredWorksites, type Question } from "@/lib/gtex-model";
 import { allowTestApplication, allowTestRateLimitBypass } from "@/server/local-testing";
+import { recordCandidateNotification } from "@/server/candidate-notifications";
+import { candidateStatus } from "@/web/candidate-types";
 import { getCandidate } from "@/server/candidate-accounts";
 import { enqueueTrackingNotification, processTrackingNotification } from "@/server/tracking-notification-queue";
 import { rateLimit } from "@/server/rate-limit";
@@ -177,6 +179,7 @@ export async function POST(request: Request, clientIp: string | undefined) {
       if(account) {
         if(getCandidate(request)?.id!==account.id)throw new AppError(401,"ხელახლა შედით ანგარიშში.");
         run("INSERT INTO candidate_account_applications(application_id,account_id,snapshot) VALUES (?,?,?)",id,account.id,JSON.stringify(snapshot));
+        recordCandidateNotification(id,uid(),candidateStatus("new"));
       }
       if (tracking) {
         if (smsTo && data.sms_proof) consumeContact(data.sms_proof);
