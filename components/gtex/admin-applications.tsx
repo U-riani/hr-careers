@@ -73,7 +73,7 @@ export function ApplicationsAdmin({overview:o,perform,initialFilter}:{overview:O
  const set=(k:string,v:string)=>setFilters(f=>({...f,[k]:v,...(k==="city"?{location:""}:{})}));
  const query=(f:Filters,view:string,offset=0)=>{const p=new URLSearchParams({view,offset:String(offset)});for(const [k,v] of Object.entries(f))if(v)p.set(k,v);return "/api/admin?"+p.toString();};
  async function load(f:Filters,offset=0){setLoading(true);setError("");try{setList(await request<AppList>(query(f,"applications",offset)));setApplied(f);setSelected([]);}catch(e){setError(e instanceof Error?e.message:"მონაცემები ვერ ჩაიტვირთა");}finally{setLoading(false);}}
- useEffect(()=>{if(initialFilter&&Object.keys(initialFilter).length)void load(initialFilter);},[]);
+ useEffect(()=>{void load(initialFilter||{});},[]);
  const withRefresh:Perform=async(action,data)=>{const result=await perform(action,data);await load(applied,list.offset);return result;};
  const rows=list.items, branchOptions=c.branches.map(b=>({value:b.id,label:b.name})),cityOptions=c.cities.map(x=>({value:x.id,label:x.name}));
  const checkAll=rows.length>0&&rows.every(r=>selected.includes(r.id));
