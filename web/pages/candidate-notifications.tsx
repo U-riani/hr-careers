@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Bell, Check, CheckCheck, Mail, MessageSquare } from "lucide-react";
+import { dateText } from "@/lib/gtex-model";
 import type { CandidateNotificationInbox } from "../candidate-types";
 
 async function send(path:string,data:unknown){
@@ -19,7 +20,7 @@ export function CandidateInbox({inbox}:{inbox:CandidateNotificationInbox}){
   {error&&<p className="error-alert" role="alert">{error}</p>}
   {!inbox.items.length&&<div className="form-card stack"><Bell size={26}/><p>შეტყობინებები ჯერ არ გაქვს.</p></div>}
   {inbox.items.map(n=><article key={n.id} className={"form-card candidate-notification "+(!n.read_at?"unread":"")}>
-   <div className="candidate-notification-icon"><Bell size={21}/></div><div className="stack"><div><strong>{n.vacancy}</strong>{!n.read_at&&<span className="candidate-unread-label">ახალი</span>}<p className="muted small-text">{n.reference} · {new Intl.DateTimeFormat("ka-GE",{timeZone:"Asia/Tbilisi",dateStyle:"medium",timeStyle:"short"}).format(new Date(n.created_at))}</p></div><p>{n.public_status}</p><div className="cv-actions"><a className="button secondary" href={"/profile/applications?ref="+encodeURIComponent(n.reference)}>განაცხადის ნახვა</a>{!n.read_at&&<button className="button text-button" disabled={busy} onClick={()=>read(n.id)}><Check size={18}/>წაკითხულად მონიშვნა</button>}</div></div>
+   <div className="candidate-notification-icon"><Bell size={21}/></div><div className="stack"><div><strong>{n.vacancy}</strong>{!n.read_at&&<span className="candidate-unread-label">ახალი</span>}<p className="muted small-text">{n.reference} · {dateText(n.created_at,true)}</p></div><p>{n.public_status}</p><div className="cv-actions"><a className="button secondary" href={"/profile/applications?ref="+encodeURIComponent(n.reference)}>განაცხადის ნახვა</a>{!n.read_at&&<button className="button text-button" disabled={busy} onClick={()=>read(n.id)}><Check size={18}/>წაკითხულად მონიშვნა</button>}</div></div>
   </article>)}
   {inbox.items.length===100&&<p className="muted small-text">ნაჩვენებია ბოლო 100 შეტყობინება.</p>}
  </section>;
