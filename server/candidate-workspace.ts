@@ -3,6 +3,7 @@ import { AppError,errorResponse,getCatalog,now,one,rows,run,sameOrigin,transacti
 import { getCandidate } from "./candidate-accounts";
 import { candidateStatus } from "@/web/candidate-types";
 import { recordCandidateNotification } from "./candidate-notifications";
+import { guestTrackingEnabled } from "./notifications";
 import { guestApplication } from "./guest-tracking";
 import { validateCV } from "./cv-validation";
 const headers={"Cache-Control":"private, no-store","X-Robots-Tag":"noindex, nofollow"};
@@ -41,7 +42,7 @@ export async function workspaceAction(request:Request,action:string){
   const p=z.object({reference:z.string().regex(/^GTX-[A-F0-9]{10}$/),confirmed:z.literal(true)}).safeParse(input);if(!p.success)throw new AppError(400,"დაადასტურეთ მოქმედება.");
   const reference=p.data.reference;
   if(action==="claim"){
-   const guest=guestApplication(request);
+   const guest=guestTrackingEnabled()?guestApplication(request):null;
    if(!guest||guest.snapshot.reference!==reference)throw new AppError(404,"გახსენით მოქმედი განაცხადის ბმული.");
    transaction(()=>{
     const row=one<{id:string;snapshot:string;email_destination:string}>("SELECT a.id,g.snapshot,g.email_destination FROM applications a JOIN guest_application_access g ON g.application_id=a.id WHERE a.reference=?",reference);
