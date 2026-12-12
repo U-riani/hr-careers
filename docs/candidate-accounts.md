@@ -1,0 +1,25 @@
+# Candidate account portal
+
+Candidate accounts are separate from HR users and HR sessions. An account requires a verified email address, name, a password of at least 14 characters (maximum 256 UTF-8 bytes), and acknowledgement of the current privacy notice. Phone is optional at registration but remains required on the existing application form. Email cannot be edited in this release.
+
+## Routes
+
+- /login — candidate sign-in
+- /register — candidate registration with emailed verification code
+- /forgot-password — email verification and password reset
+- /profile — personal information
+- /profile/applications — application history and submitted details
+- /track — guest application tracking (existing)
+- /admin — HR-only access (existing)
+
+## Configuration
+
+No new environment variables are required. Use the existing GMAIL_USER and GMAIL_PASS (Google App Password), GTEX_VERIFICATION_SECRET (64 hexadecimal characters), and the existing GoSMS and tracking settings. Registration and reset need a working Gmail sender. Guest notification requirements remain controlled by GTEX_GUEST_TRACKING_ENABLED. The existing application notification selection is also enforced for signed-in applicants when enabled.
+
+## Security and data
+
+Candidate passwords use salted scrypt. Eight-hour sessions use random tokens stored as hashes and separate HttpOnly, SameSite cookies (Secure on HTTPS). Verification codes are bound to the destination and purpose; registration codes cannot reset passwords or authorize application submission. Password reset revokes existing candidate sessions. Application ownership is derived solely from the signed-in session at submission, not a matching email or phone number. Previously submitted guest applications remain available through their existing tracking mechanism. Profile updates do not change submitted snapshots. Private account pages are no-store/noindex; only public-facing recruitment status labels are exposed.
+
+## Release gates
+
+Run npm run verify. The guest integration test also verifies candidate registration, profile editing, signed-in submission, ownership isolation, login/logout and password recovery with mock providers. Test real email/SMS, mobile layout and production HTTPS separately. Account deletion and profile-specific retention rules require a reviewed privacy policy before public production launch. Saved vacancies, reusable CVs, historical guest application claiming, email change and automatic recruitment status notifications are not included in this release.
