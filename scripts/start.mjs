@@ -124,7 +124,7 @@ async function dispatch(request, outgoing) {
 
     let body;
     if (request.method === "POST") {
-      const limit = url.pathname === "/api/apply" ? 5 * 1024 * 1024 + 100_000 :
+      const limit = (url.pathname === "/api/apply" || url.pathname === "/api/candidate/workspace/cv") ? 5 * 1024 * 1024 + 100_000 :
         url.pathname === "/api/admin" ? 300_000 : 8_000;
       body = await readBody(request, limit);
       if (!body) {
