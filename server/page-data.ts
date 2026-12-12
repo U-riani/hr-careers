@@ -1,4 +1,5 @@
 import { getAdmin } from "@/lib/gtex-auth";
+import { guestTrackingEnabled, channelReady } from "./notifications";
 import { overview } from "@/lib/gtex-admin-data";
 import { getCatalog, getSettings, one } from "@/lib/gtex-db";
 import { dailyRetentionJob } from "@/lib/gtex-retention-job";
@@ -56,7 +57,7 @@ export async function loadPage(request: Request): Promise<Page> {
       description: vacancy.summary,
       view: {
         kind: apply ? "apply" : "vacancy", catalog, vacancy, city: param("city"), location: param("location"), email,
-        settings: { privacy_version: settings.privacy_version, retention_days: settings.retention_days },
+        settings: { privacy_version: settings.privacy_version, retention_days: settings.retention_days, guest_tracking:guestTrackingEnabled()?"1":"0", sms_ready:channelReady("sms")?"1":"0", email_ready:channelReady("email")?"1":"0" },
       },
     };
   }
