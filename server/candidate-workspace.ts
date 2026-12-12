@@ -39,6 +39,15 @@ export async function workspaceAction(request:Request,action:string){
    else run("DELETE FROM candidate_saved_vacancies WHERE account_id=? AND vacancy_id=?",a.id,p.data.id);
    return ok();
   }
+  if(action==="interview-response"){
+   const p=z.object({id:z.string().min(1).max(100),response:z.enum(["confirmed","declined"])}).safeParse(input);if(!p.success)throw new AppError(400,"არასწორი მოთხოვნა.");const d=p.data;
+   transaction(()=>{
+    const i=one<{id:string;application_id:string;date_time:string}>("SELECT i.id,i.application_id,i.date_time FROM interviews i JOIN candidate_account_applications c ON c.application_id=i.application_id JOIN applications a ON a.id=i.application_id WHERE i.id=? AND c.account_id=? AND i.status='planned' AND i.date_time>? AND a.status NOT IN ('hired','rejected','withdrawn')",d.id,a.id,now());
+    if(!i)throw new AppError(404,"გასაუბრება ვერ მოიძებნა ან პასუხის დრო ამოიწურა.");
+    run("UPDATE interviews SET candidate_response=?,response_at=? WHERE id=?",d.response,now(),i.id);
+    if(d.response==="declined")run("UPDATE recruitment_notification_jobs SET status='cancelled',updated_at=? WHERE interview_id=? AND kind='interview_reminder' AND status='queued'",now(),i.id);
+   });return ok();
+  }
   const p=z.object({reference:z.string().regex(/^GTX-[A-F0-9]{10}$/),confirmed:z.literal(true)}).safeParse(input);if(!p.success)throw new AppError(400,"დაადასტურეთ მოქმედება.");
   const reference=p.data.reference;
   if(action==="claim"){
@@ -61,6 +70,7 @@ export async function workspaceAction(request:Request,action:string){
     const event=uid(),stamp=now();
     run("UPDATE applications SET status='withdrawn',updated_at=? WHERE id=?",stamp,app.id);
     run("UPDATE interviews SET status='cancelled' WHERE application_id=? AND status='planned'",app.id);
+    run("UPDATE interview_reminders SET status='cancelled' WHERE interview_id IN (SELECT id FROM interviews WHERE application_id=?) AND status='queued'",app.id);
     run("UPDATE recruitment_notification_jobs SET status='cancelled',updated_at=? WHERE application_id=? AND status='queued'",stamp,app.id);
     run("INSERT INTO application_status_history(id,application_id,from_status,to_status,actor,created_at) VALUES (?,?,?,'withdrawn','კანდიდატი',?)",event,app.id,app.status,stamp);
     recordCandidateNotification(app.id,event,candidateStatus("withdrawn"));
