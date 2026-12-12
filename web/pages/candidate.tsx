@@ -4,7 +4,7 @@ import { CVAttachment } from "@/components/gtex/cv-attachment";
 import { PublicFrame } from "@/components/gtex/public-shell";
 import { type CandidateProfile, type CandidateApplication, type CandidateNotificationInbox, type CandidateWorkspace } from "../candidate-types";
 
-import { CandidateOverview, SavedVacancies, ProfileCV, ApplicationProgress, ClaimGuest } from "./candidate-workspace";
+import { CandidateOverview, SavedVacancies, ProfileCV, ApplicationProgress, ClaimGuest, CandidateSecurity } from "./candidate-workspace";
 import { CandidateInbox, CandidatePreferences } from "./candidate-notifications";
 
 async function post(path:string,data:unknown) {
@@ -45,7 +45,7 @@ export function CandidateAuth({mode,email,consentVersion,emailReady}:{mode:"logi
  </div></div></PublicFrame>;
 }
 
-export function CandidateProfilePage({profile,applications,email,inbox,workspace,selectedReference="",initialTab="profile",saved=false}:{profile:CandidateProfile;applications:CandidateApplication[];email:string;inbox:CandidateNotificationInbox;workspace:CandidateWorkspace;selectedReference?:string;initialTab?:"overview"|"profile"|"applications"|"notifications"|"preferences"|"cv"|"saved";saved?:boolean}) {
+export function CandidateProfilePage({profile,applications,email,privacyEmail=email,inbox,workspace,selectedReference="",initialTab="profile",saved=false}:{profile:CandidateProfile;applications:CandidateApplication[];email:string;privacyEmail?:string;inbox:CandidateNotificationInbox;workspace:CandidateWorkspace;selectedReference?:string;initialTab?:"overview"|"profile"|"applications"|"notifications"|"preferences"|"cv"|"saved";saved?:boolean}) {
  const [tab,setTab]=useState(initialTab),[name,setName]=useState(profile.full_name),[phone,setPhone]=useState(profile.phone),[busy,setBusy]=useState(false),[notice,setNotice]=useState(saved?"ცვლილებები შენახულია.":""),[error,setError]=useState("");
  async function save(e:FormEvent){
   e.preventDefault();setBusy(true);setNotice("");setError("");
@@ -54,7 +54,7 @@ export function CandidateProfilePage({profile,applications,email,inbox,workspace
  return <PublicFrame email={email}><div className="container candidate-dashboard">
   <header className="candidate-dashboard-heading"><div><span className="eyebrow-mini red-text">ჩემი კარიერული სივრცე</span><h1>გამარჯობა, {profile.full_name}!</h1><p className="muted">მართე შენი პროფილი და განაცხადები.</p></div><form action="/api/candidate/logout" method="post"><button className="button secondary" type="submit">გასვლა</button></form></header>
   <div className="candidate-tabs"><a className={"button "+(tab==="overview"?"primary":"secondary")} href="/profile"><LayoutDashboard size={18}/>მიმოხილვა</a><button type="button" className={"button "+(tab==="profile"?"primary":"secondary")} onClick={()=>setTab("profile")}><UserRound size={18}/>ჩემი პროფილი</button><button type="button" className={"button "+(tab==="applications"?"primary":"secondary")} onClick={()=>setTab("applications")}><ClipboardList size={18}/>ჩემი განაცხადები ({applications.length})</button><a className={"button "+(tab==="cv"?"primary":"secondary")} href="/profile/cv"><FileText size={18}/>ჩემი CV</a><a className={"button "+(tab==="saved"?"primary":"secondary")} href="/profile/saved"><Bookmark size={18}/>შენახული</a><a className={"button "+(tab==="notifications"?"primary":"secondary")} href="/profile/notifications"><Bell size={18}/>შეტყობინებები{inbox.unread>0?" ("+inbox.unread+")":""}</a><a className={"button "+(tab==="preferences"?"primary":"secondary")} href="/profile/preferences"><Settings2 size={18}/>პარამეტრები</a></div>
-  {tab==="overview"?<CandidateOverview applications={applications} inbox={inbox} workspace={workspace}/>:tab==="cv"?<ProfileCV workspace={workspace}/>:tab==="saved"?<SavedVacancies workspace={workspace}/>:tab==="notifications"?<CandidateInbox inbox={inbox}/>:tab==="preferences"?<CandidatePreferences inbox={inbox}/>:tab==="profile"?<section className="form-card stack candidate-profile-card"><h2>პერსონალური ინფორმაცია</h2><form className="stack" onSubmit={save}>
+  {tab==="overview"?<CandidateOverview applications={applications} inbox={inbox} workspace={workspace}/>:tab==="cv"?<ProfileCV workspace={workspace}/>:tab==="saved"?<SavedVacancies workspace={workspace}/>:tab==="notifications"?<CandidateInbox inbox={inbox}/>:tab==="preferences"?<div className="stack"><CandidatePreferences inbox={inbox}/><CandidateSecurity privacyEmail={privacyEmail}/></div>:tab==="profile"?<section className="form-card stack candidate-profile-card"><h2>პერსონალური ინფორმაცია</h2><form className="stack" onSubmit={save}>
    <label className="field"><span>სახელი და გვარი *</span><input required minLength={2} maxLength={100} autoComplete="name" value={name} onChange={e=>setName(e.target.value)}/></label>
    <label className="field"><span>დადასტურებული ელფოსტა</span><input readOnly value={profile.email}/></label>
    <label className="field"><span>ტელეფონი</span><input type="tel" maxLength={30} autoComplete="tel" value={phone} onChange={e=>setPhone(e.target.value)}/></label>
