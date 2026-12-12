@@ -23,7 +23,7 @@ export function sessionHash(request: Request) {
   return token && /^[A-Za-z0-9_-]{43}$/.test(token) ? tokenHash(token) : null;
 }
 
-function hashPassword(password: string, salt: Uint8Array) {
+export function hashPassword(password: string, salt: Uint8Array) {
   const options = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
   return new Promise<Buffer>((resolve, reject) => {
     scrypt(password, salt, 64, options, (error, hash) => {
