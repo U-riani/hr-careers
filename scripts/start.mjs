@@ -17,12 +17,14 @@ const port = Number(process.env.PORT || 3000);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("PORT must be between 1 and 65535.");
 
 const loopbackHosts = new Set(["localhost", "127.0.0.1", "[::1]"]);
+if (dev && !["localhost","127.0.0.1","::1"].includes(host)) throw new Error("Development server must bind to loopback.");
 const publicUrl = process.env.PUBLIC_ORIGIN ? new URL(process.env.PUBLIC_ORIGIN) : null;
 if (publicUrl && (publicUrl.href !== publicUrl.origin + "/" ||
     (publicUrl.protocol !== "https:" && !(publicUrl.protocol === "http:" && loopbackHosts.has(publicUrl.hostname))))) {
   throw new Error("PUBLIC_ORIGIN must be an HTTPS origin, or a loopback HTTP origin for local testing.");
 }
 
+if (!dev && !["localhost","127.0.0.1","::1"].includes(host) && publicUrl?.protocol !== "https:") throw new Error("A public HTTPS origin is required for non-loopback production binding.");
 const trustedProxies = new Set((process.env.TRUSTED_PROXY_IPS || "").split(",").map(ip => ip.trim()).filter(Boolean));
 for (const ip of trustedProxies) {
   if (!isIP(ip)) throw new Error("TRUSTED_PROXY_IPS must contain valid IP addresses.");
@@ -101,6 +103,8 @@ async function dispatch(request, outgoing) {
     const url = new URL(raw, publicUrl?.origin || incoming.origin);
     outgoing.setHeader("X-Content-Type-Options", "nosniff");
     outgoing.setHeader("Referrer-Policy", "same-origin");
+    outgoing.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+    if (!dev && publicUrl?.protocol === "https:") outgoing.setHeader("Strict-Transport-Security", "max-age=31536000");
     if (!vite) outgoing.setHeader("Content-Security-Policy", policy);
 
     if (!vite && (request.method === "GET" || request.method === "HEAD") &&
