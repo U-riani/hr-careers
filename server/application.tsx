@@ -18,6 +18,7 @@ import { GET as getAdmin, POST as postAdmin } from "./api/admin";
 import { login, logout } from "./api/session";
 
 export { setAdminPassword } from "./identity";
+export { processInterviewReminders } from "./interview-notifications";
 export { processRecruitmentNotifications } from "./recruitment-notifications";
 export { processTrackingQueue } from "./tracking-notification-queue";
 export { dailyRetentionJob } from "@/lib/gtex-retention-job";
