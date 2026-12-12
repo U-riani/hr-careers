@@ -10,7 +10,7 @@ export type JobPage = {
   settings: Settings;
 };
 
-import type { CandidateProfile, CandidateApplication } from "./candidate-types";
+import type { CandidateProfile, CandidateApplication, CandidateNotificationInbox } from "./candidate-types";
 
 export type PageView = (
   | { kind: "home" | "directory"; catalog: Catalog; initial: SearchFilters; email: string }
@@ -21,5 +21,5 @@ export type PageView = (
   | { kind: "admin"; initial: Overview }
   | { kind: "not-found"; email: string }
   | { kind: "candidate-auth"; mode:"login"|"register"|"reset"; email:string; consentVersion:string; emailReady:boolean }
-  | { kind: "candidate-profile"; email:string; profile:CandidateProfile; applications:CandidateApplication[]; initialTab:"profile"|"applications"; saved:boolean }
+  | { kind: "candidate-profile"; email:string; profile:CandidateProfile; applications:CandidateApplication[]; inbox:CandidateNotificationInbox; initialTab:"profile"|"applications"|"notifications"|"preferences"; saved:boolean }
 ) & { candidate?:CandidateProfile|null };
