@@ -17,6 +17,9 @@ export function recordCandidateNotification(applicationId:string,eventId:string,
  if(account)run("INSERT OR IGNORE INTO candidate_notifications(id,account_id,application_id,event_id,public_status,created_at) VALUES (?,?,?,?,?,?)",uid(),account.account_id,applicationId,eventId,publicStatus,now());
 }
 const privateHeaders={"Cache-Control":"private, no-store","X-Robots-Tag":"noindex, nofollow"};
+export function getCandidateNotificationInbox(request:Request){
+ try{const account=getCandidate(request);if(!account)throw new AppError(401,"გთხოვთ, შეხვიდეთ ანგარიშში.");return Response.json(candidateNotifications(account.id),{headers:privateHeaders});}catch(error){return errorResponse(error);}
+}
 export async function updateNotificationPreferences(request:Request){
  try{
   sameOrigin(request);
