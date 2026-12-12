@@ -51,6 +51,13 @@ export async function sendNotification(channel: NotificationChannel, to: string,
       disableFileAccess: true, disableUrlAccess: true,
     });
     if (!result.messageId || !result.accepted.length) throw new Error("Gmail SMTP rejected message");
+    console.info("Gmail SMTP accepted message");
     return result.messageId;
+  } catch(error) {
+    const e=error as {code?:unknown;responseCode?:unknown};
+    const code=typeof e?.code==="string"&&["EAUTH","ECONNECTION","ETIMEDOUT","ESOCKET","EENVELOPE","EMESSAGE","EDNS","EPROTOCOL"].includes(e.code)?e.code:"unknown";
+    const responseCode=typeof e?.responseCode==="number"&&Number.isInteger(e.responseCode)&&e.responseCode>=400&&e.responseCode<=599?e.responseCode:undefined;
+    console.warn("Gmail SMTP send failed",{code,responseCode});
+    throw error;
   } finally { transport.close(); }
 }
