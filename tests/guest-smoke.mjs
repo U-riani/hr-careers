@@ -42,6 +42,19 @@ const logout=await request("/api/guest/logout",{method:"POST",redirect:"manual",
 assert.equal(logout.status,303);assert.ok(!(await (await request("/track",{headers:{Cookie:cookie}})).text()).includes(data.full_name));
 console.log("PASS: mandatory notification selection, SMS/email verification, dual delivery, private guest access and one-time links.");
 
+const recover=(reference,destination)=>request("/api/guest/recover",{method:"POST",redirect:"manual",headers:{Origin:base},body:new URLSearchParams({reference,channel:"email",destination})});
+const localTest=process.argv.includes("--repeat-test");
+assert.equal((await recover("invalid",email)).headers.get("location"),"/track?recovery=invalid-reference");
+assert.equal((await recover(receipt.reference,"not-an-email")).headers.get("location"),"/track?recovery=invalid-contact");
+const prior=messages().length;
+assert.equal((await recover("GTX-0000000000",email)).headers.get("location"),"/track?recovery="+(localTest?"mismatch":"requested"));
+assert.equal(messages().length,prior,"Unmatched recovery cannot send a tracking link");
+assert.equal((await recover(receipt.reference," "+email.toUpperCase()+" ")).headers.get("location"),"/track?recovery="+(localTest?"accepted":"requested"));
+const recovered=messages().slice(prior);
+assert.equal(recovered.length,1);assert.equal(recovered[0].channel,"email");assert.equal(recovered[0].to,email);assert.ok(recovered[0].text.includes("/track?token="));
+console.log("PASS: tracking recovery format validation, verified contact match, fresh email link and public privacy.");
+
+
 const password="SyntheticCandidate2026!",newPassword="SyntheticCandidate2027!";
 const candidatePost=(route,body,cookie="")=>request("/api/candidate/"+route,{method:"POST",headers:{Origin:base,"Content-Type":"application/json",Cookie:cookie},body:JSON.stringify(body)});
 async function accountCode(route,address){
