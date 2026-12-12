@@ -1,4 +1,4 @@
-import { FileText, Download } from "lucide-react";
+import { CVAttachment } from "@/components/gtex/cv-attachment";
 import { PublicFrame } from "@/components/gtex/public-shell";
 import type { GuestSnapshot } from "@/server/guest-tracking";
 
@@ -13,7 +13,7 @@ export function GuestTrackingPage({token,invalid,requested,application,email}:{t
         <h3>გაგზავნილი ინფორმაცია</h3><p>{s.full_name}</p><p>{s.phone}</p>{s.email&&<p>{s.email}</p>}
         {s.preferences.map((p,i)=><p key={i}>{[p.city_name,p.location_name,p.branch_name].filter(Boolean).join(" · ")}</p>)}
         {s.answers.map((a,i)=><div key={i}><strong>{a.prompt}</strong><p>{a.answer==="yes"?"კი":a.answer==="no"?"არა":a.answer||"—"}</p></div>)}
-        {s.comment&&<p>კომენტარი: {s.comment}</p>}{s.linkedin&&<p>LinkedIn: {s.linkedin}</p>}{s.cv&&<section className="stack"><h3>ატვირთული CV</h3><p><FileText size={18}/> {s.cv}</p><a className="button secondary" href={"/api/guest/cv?ref="+encodeURIComponent(s.reference)}><Download size={18}/> ფაილის ჩამოტვირთვა</a></section>}
+        {s.comment&&<p>კომენტარი: {s.comment}</p>}{s.linkedin&&<p>LinkedIn: {s.linkedin}</p>}{s.cv&&<CVAttachment name={s.cv} reference={s.reference} scope="guest"/>}
         <form method="post" action="/api/guest/logout"><button className="button secondary" type="submit">გასვლა</button></form>
       </div> : <><p>გამოიყენეთ SMS-ით ან ელფოსტით მიღებული ბმული, ან მოითხოვეთ ახალი.</p>
       {invalid&&<p role="alert" className="error-alert">ბმული არასწორია ან ვადა ამოიწურა.</p>}
