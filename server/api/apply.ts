@@ -2,7 +2,7 @@ import { z } from "zod";
 import { AppError, one, rows, run, uid, now, getCatalog, getSettings, errorResponse, sameOrigin, transaction } from "@/lib/gtex-db";
 import { ensureSeed } from "@/lib/gtex-seed";
 import { calculateScore, normalizePhone, preferredWorksites, type Question } from "@/lib/gtex-model";
-import { allowTestApplication } from "@/server/local-testing";
+import { allowTestApplication, allowTestRateLimitBypass } from "@/server/local-testing";
 import { getCandidate } from "@/server/candidate-accounts";
 import { rateLimit } from "@/server/rate-limit";
 import { guestTrackingEnabled, trackingOrigin } from "@/server/notifications";
@@ -61,8 +61,10 @@ export async function POST(request: Request, clientIp: string | undefined) {
     await ensureSeed();
     const existing = getReceipt(data.token, data.vacancy_id, phone);
     if (existing) return Response.json(existing, { headers: noStore });
-    rateLimit("phone:" + phone, 8);
-    if (clientIp) rateLimit("ip:" + clientIp, 40);
+    if(!allowTestRateLimitBypass(request,"sms",phone,clientIp)) {
+      rateLimit("phone:" + phone, 8);
+      if (clientIp) rateLimit("ip:" + clientIp, 40);
+    }
 
     const account = getCandidate(request);
     const isTest = allowTestApplication(request,phone,clientIp);
