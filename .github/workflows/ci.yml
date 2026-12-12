@@ -1,7 +1,7 @@
 name: Verify application
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
     branches: [main]
 permissions:
@@ -24,4 +24,7 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
+      - name: Dependency audit (report only)
+        run: npm audit --audit-level=high
+        continue-on-error: true
       - run: npm run verify
