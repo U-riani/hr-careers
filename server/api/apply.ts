@@ -2,6 +2,7 @@ import { z } from "zod";
 import { AppError, one, rows, run, uid, now, getCatalog, getSettings, errorResponse, sameOrigin, transaction } from "@/lib/gtex-db";
 import { ensureSeed } from "@/lib/gtex-seed";
 import { calculateScore, normalizePhone, preferredWorksites, type Question } from "@/lib/gtex-model";
+import { getCandidate } from "@/server/candidate-accounts";
 import { rateLimit } from "@/server/rate-limit";
 import { guestTrackingEnabled, trackingOrigin } from "@/server/notifications";
 import { verificationSchema, checkContact, consumeContact, sendTrackingLink, type GuestSnapshot } from "@/server/guest-tracking";
@@ -62,6 +63,7 @@ export async function POST(request: Request, clientIp: string | undefined) {
     rateLimit("phone:" + phone, 8);
     if (clientIp) rateLimit("ip:" + clientIp, 40);
 
+    const account = getCandidate(request);
     const tracking = guestTrackingEnabled();
     let smsTo = "", emailTo = "";
     if (tracking) {
@@ -165,10 +167,14 @@ export async function POST(request: Request, clientIp: string | undefined) {
       }
       run("INSERT INTO application_status_history(id,application_id,to_status,actor,created_at) VALUES (?,?,'new','კანდიდატი',?)",
         uid(), id, stamp);
+      const snapshot: GuestSnapshot = { reference, vacancy:vacancy.title, full_name:data.full_name, phone, email:data.email, applied_at:stamp, comment:data.comment, linkedin:vacancy.linkedin_enabled?data.linkedin:"", source:data.source, preferences, answers:scoredAnswers.map(a=>({prompt:a.prompt,answer:a.answer})), cv:cv?.name||"" };
+      if(account) {
+        if(getCandidate(request)?.id!==account.id)throw new AppError(401,"ხელახლა შედით ანგარიშში.");
+        run("INSERT INTO candidate_account_applications(application_id,account_id,snapshot) VALUES (?,?,?)",id,account.id,JSON.stringify(snapshot));
+      }
       if (tracking) {
         if (smsTo && data.sms_proof) consumeContact(data.sms_proof);
         if (emailTo && data.email_proof) consumeContact(data.email_proof);
-        const snapshot: GuestSnapshot = { reference, vacancy:vacancy.title, full_name:data.full_name, phone, email:data.email, applied_at:stamp, comment:data.comment, linkedin:vacancy.linkedin_enabled?data.linkedin:"", source:data.source, preferences, answers:scoredAnswers.map(a=>({prompt:a.prompt,answer:a.answer})), cv:cv?.name||"" };
         run("INSERT INTO guest_application_access(application_id,snapshot,sms_destination,email_destination) VALUES (?,?,?,?)",id,JSON.stringify(snapshot),smsTo,emailTo);
         createdId=id;
       }
