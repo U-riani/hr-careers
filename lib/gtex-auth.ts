@@ -28,7 +28,9 @@ export function requireAdmin(request: Request) {
 export function requireHR(actor:AdminActor){if(actor.role==="branch")throw new AppError(403,"ეს მოქმედება მხოლოდ HR-ს შეუძლია.");}
 export function requireSuper(actor:AdminActor){if(actor.role!=="super")throw new AppError(403,"ეს მოქმედება მხოლოდ სუპერ ადმინისტრატორს შეუძლია.");}
 export function scope(actor:AdminActor,alias="a"):{sql:string;args:string[]}{
- return actor.role==="branch"?{sql:"EXISTS (SELECT 1 FROM admin_permissions ap WHERE ap.admin_id=? AND ap.branch_id="+alias+".assigned_branch_id)",args:[actor.id]}:{sql:"1=1",args:[]};
+ const branch=actor.role==="branch"?{sql:"EXISTS (SELECT 1 FROM admin_permissions ap WHERE ap.admin_id=? AND ap.branch_id="+alias+".assigned_branch_id)",args:[actor.id]}:{sql:"1=1",args:[]};
+ const local=process.argv.includes("--dev") && ["127.0.0.1","localhost","::1"].includes(process.env.HOST||"127.0.0.1") && !process.env.PUBLIC_ORIGIN && !process.env.TRUSTED_PROXY_IPS;
+ return {...branch,sql:local?branch.sql:"("+branch.sql+") AND "+alias+".is_test=0"};
 }
 export async function assertApplication(actor:AdminActor,id:string){
  const s=scope(actor);const result=await one<{id:string;candidate_id:string;vacancy_id:string;status:string;assigned_branch_id:string|null;email:string;phone:string}>("SELECT a.id,a.candidate_id,a.vacancy_id,a.status,a.assigned_branch_id,a.email,a.phone FROM applications a WHERE a.id=? AND "+s.sql,id,...s.args);
